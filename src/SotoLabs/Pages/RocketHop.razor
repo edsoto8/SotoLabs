@@ -1,0 +1,242 @@
+@page "/rocket-hop"
+@using System.Globalization
+@using SotoLabs.Game
+@using static SotoLabs.Game.RocketHopEngine
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+<PageTitle>Rocket Hop</PageTitle>
+
+<h1>Rocket Hop</h1>
+<p class="intro">Fire your thrusters to steer through the gaps in the barriers. Tap, click or press <kbd>Space</kbd>.</p>
+
+<div class="game" tabindex="0" @ref="gameElement" role="application"
+     aria-label="Rocket Hop game. Press Space or tap to fire the thrusters.">
+    <svg viewBox="0 0 @F(Width) @F(Height)" @onpointerdown="OnPointerDown">
+        <defs>
+            <linearGradient id="rh-sky" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#070b1f" />
+                <stop offset="1" stop-color="#2b1850" />
+            </linearGradient>
+            <linearGradient id="rh-barrier" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0" stop-color="#2c2463" />
+                <stop offset="0.5" stop-color="#5b4bc4" />
+                <stop offset="1" stop-color="#2c2463" />
+            </linearGradient>
+        </defs>
+
+        @* Sky and parallax stars *@
+        <rect width="@F(Width)" height="@F(Height)" fill="url(#rh-sky)" />
+        @foreach (var star in Stars)
+        {
+            <circle cx="@F(Wrap(star.X - engine.Distance * star.Speed, Width + 4) - 2)" cy="@F(star.Y)" r="@F(star.Radius)"
+                    fill="#fff" opacity="@F(star.Opacity)" />
+        }
+
+        @* Barriers *@
+        @foreach (var gate in engine.Gates)
+        {
+            <rect x="@F(gate.X)" y="-10" width="@F(GateWidth)" height="@F(gate.GapTop + 10)" rx="6" fill="url(#rh-barrier)" />
+            <rect x="@F(gate.X - 5)" y="@F(gate.GapTop - 14)" width="@F(GateWidth + 10)" height="14" rx="4" fill="#5ef2ff" opacity="0.25" />
+            <rect x="@F(gate.X - 3)" y="@F(gate.GapTop - 12)" width="@F(GateWidth + 6)" height="10" rx="3" fill="#5ef2ff" />
+
+            <rect x="@F(gate.X)" y="@F(gate.GapBottom)" width="@F(GateWidth)" height="@F(GroundY - gate.GapBottom)" fill="url(#rh-barrier)" />
+            <rect x="@F(gate.X - 5)" y="@F(gate.GapBottom)" width="@F(GateWidth + 10)" height="14" rx="4" fill="#5ef2ff" opacity="0.25" />
+            <rect x="@F(gate.X - 3)" y="@F(gate.GapBottom + 2)" width="@F(GateWidth + 6)" height="10" rx="3" fill="#5ef2ff" />
+        }
+
+        @* Moon surface *@
+        <rect y="@F(GroundY)" width="@F(Width)" height="@F(Height - GroundY)" fill="#8b90a5" />
+        <rect y="@F(GroundY)" width="@F(Width)" height="4" fill="#c4c8d6" />
+        @for (var i = 0; i < Craters.Length; i++)
+        {
+            var crater = Craters[i];
+            <ellipse cx="@F(Wrap(crater.X - engine.Distance, CraterLoop) - 40)" cy="@F(crater.Y)"
+                     rx="@F(crater.Radius)" ry="@F(crater.Radius * 0.4)" fill="#6c7187" />
+        }
+
+        @* Rocket *@
+        <g transform="translate(@F(RocketX) @F(engine.RocketY)) rotate(@F(engine.Tilt))">
+            @if (engine.State != GameState.GameOver)
+            {
+                var flameLength = engine.IsThrusting ? 40 : engine.State == GameState.Playing ? 26 : 22;
+                <polygon points="-15,-6 @F(-flameLength),0 -15,6" fill="#ff7a1a" />
+                <polygon points="-15,-3 @F(-flameLength * 0.7),0 -15,3" fill="#ffd54a" />
+            }
+            <polygon points="-13,-6 -20,-15 -4,-7" fill="#e5484d" />
+            <polygon points="-13,6 -20,15 -4,7" fill="#e5484d" />
+            <path d="M-16,-7 L8,-7 Q20,0 8,7 L-16,7 Z" fill="@(engine.State == GameState.GameOver ? "#9aa0b4" : "#f4f6fb")" />
+            <path d="M9,-6.3 Q20,0 9,6.3 Z" fill="#e5484d" />
+            <circle r="3.6" fill="#4fc3f7" stroke="#1b2a4a" stroke-width="1.5" />
+        </g>
+
+        @* Crash flash *@
+        @if (engine.State == GameState.GameOver && engine.TimeSinceGameOver < 0.3)
+        {
+            <rect width="@F(Width)" height="@F(Height)" fill="#fff" opacity="@F(0.7 - engine.TimeSinceGameOver * 2.3)" />
+        }
+
+        @* Overlays *@
+        @if (engine.State == GameState.Ready)
+        {
+            <g>
+                <text x="200" y="150" class="title">Rocket Hop</text>
+                <text x="200" y="420" class="hint">Tap or press Space to launch</text>
+            </g>
+        }
+        else if (engine.State == GameState.Playing)
+        {
+            <g>
+                <text x="200" y="80" class="score">@engine.Score</text>
+            </g>
+        }
+        else
+        {
+            <g>
+                <rect x="70" y="190" width="260" height="210" rx="16" fill="#0a0e23" opacity="0.88" stroke="#5ef2ff" stroke-width="2" />
+                <text x="200" y="235" class="panel-title">Crashed!</text>
+                <text x="200" y="285" class="panel-label">Score</text>
+                <text x="200" y="320" class="panel-value">@engine.Score</text>
+                <text x="200" y="352" class="panel-label">@(newBest ? "New best!" : $"Best {best}")</text>
+                @if (engine.CanRestart)
+                {
+                    <g>
+                        <text x="200" y="384" class="panel-hint">Tap or press Space to fly again</text>
+                    </g>
+                }
+            </g>
+        }
+    </svg>
+</div>
+
+<p class="best">Best score: <strong>@best</strong></p>
+
+@code {
+    private const string BestScoreKey = "sotolabs.rocketHop.best";
+    private const double CraterLoop = 480;
+
+    private record Star(double X, double Y, double Radius, double Opacity, double Speed);
+    private record Crater(double X, double Y, double Radius);
+
+    private static readonly Star[] Stars = CreateStars();
+
+    private static readonly Crater[] Craters =
+    [
+        new(0, 560, 22), new(95, 578, 12), new(170, 556, 16),
+        new(260, 574, 26), new(350, 560, 10), new(420, 582, 18)
+    ];
+
+    private readonly RocketHopEngine engine = new();
+    private ElementReference gameElement;
+    private IJSObjectReference? module;
+    private IJSObjectReference? loop;
+    private DotNetObjectReference<RocketHop>? selfReference;
+    private int best;
+    private bool newBest;
+    private bool disposed;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/rocketHop.js");
+        best = await module.InvokeAsync<int>("loadBest", BestScoreKey);
+
+        if (disposed)
+        {
+            return;
+        }
+
+        selfReference = DotNetObjectReference.Create(this);
+        loop = await module.InvokeAsync<IJSObjectReference>("start", gameElement, selfReference);
+    }
+
+    [JSInvokable]
+    public void Tick(double deltaSeconds)
+    {
+        if (engine.Update(deltaSeconds))
+        {
+            OnCrash();
+        }
+
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public void Thrust()
+    {
+        if (engine.CanRestart)
+        {
+            newBest = false;
+        }
+
+        engine.Thrust();
+    }
+
+    private void OnPointerDown(PointerEventArgs e)
+    {
+        if (e.Button == 0)
+        {
+            Thrust();
+        }
+    }
+
+    private void OnCrash()
+    {
+        if (engine.Score > best)
+        {
+            best = engine.Score;
+            newBest = true;
+            _ = module?.InvokeVoidAsync("saveBest", BestScoreKey, best).AsTask();
+        }
+    }
+
+    private static Star[] CreateStars()
+    {
+        var random = new Random(42);
+        return Enumerable.Range(0, 60)
+            .Select(_ =>
+            {
+                var depth = random.NextDouble();
+                return new Star(
+                    X: random.NextDouble() * Width,
+                    Y: random.NextDouble() * (GroundY - 10),
+                    Radius: 0.6 + depth * 1.2,
+                    Opacity: 0.35 + depth * 0.6,
+                    Speed: 0.05 + depth * 0.25);
+            })
+            .ToArray();
+    }
+
+    private static double Wrap(double value, double length) => (value % length + length) % length;
+
+    private static string F(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+
+    public async ValueTask DisposeAsync()
+    {
+        disposed = true;
+
+        try
+        {
+            if (loop is not null)
+            {
+                await loop.InvokeVoidAsync("stop");
+                await loop.DisposeAsync();
+            }
+
+            if (module is not null)
+            {
+                await module.DisposeAsync();
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+            // The page is going away; nothing left to clean up on the JS side.
+        }
+
+        selfReference?.Dispose();
+    }
+}
