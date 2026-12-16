@@ -6,10 +6,36 @@
 
 <p class="lead">Build. Experiment. Learn.</p>
 
-<p>A small Blazor WebAssembly playground. Try:</p>
+<p>A small Blazor WebAssembly playground. Pick an app:</p>
 
-<ul>
-    <li><a href="calculator">Calculator</a> – a basic calculator</li>
-    <li><a href="notepad">Notepad</a> – a plain-text editor with tabs, find &amp; replace and session recovery</li>
-    <li><a href="rocket-hop">Rocket Hop</a> – steer a rocket through the barriers</li>
-</ul>
+<div class="catalog">
+    @foreach (var app in Apps)
+    {
+        <a class="app-card" href="@app.Href">
+            <span class="app-name">@app.Name</span>
+            <span class="app-description">@app.Description</span>
+            <span class="app-tags">
+                @foreach (var tag in app.Tags)
+                {
+                    <span class="app-tag">@tag</span>
+                }
+            </span>
+        </a>
+    }
+</div>
+
+@code {
+    private sealed record AppInfo(string Name, string Href, string Description, string[] Tags);
+
+    private static readonly AppInfo[] Apps =
+    [
+        new("Calculator", "calculator", "A basic calculator with keyboard support.", ["Utility"]),
+        new("Notepad", "notepad",
+            "A plain-text editor with tabs, find & replace, encodings and session recovery. Files stay on your device.",
+            ["Utility", "Text", "Private"]),
+        new("Rocket Hop", "rocket-hop", "Steer a rocket through the gaps in the barriers.", ["Game"]),
+        new("CSV Explorer", "csv-explorer",
+            "Explore, profile, chart, pivot, query with SQL and clean CSV data. Runs entirely in your browser.",
+            ["Data", "SQL", "Charts", "Private"]),
+    ];
+}

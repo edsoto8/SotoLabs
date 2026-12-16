@@ -12,18 +12,26 @@ A simple [Blazor WebAssembly](https://learn.microsoft.com/aspnet/core/blazor/) a
   undo, zoom, light and dark themes, and session recovery. Nothing is uploaded.
   See [docs/notepad](docs/notepad/README.md).
 - **Rocket Hop** (`/rocket-hop`) – one-button arcade game: fire the thrusters (tap, click or Space) to steer a rocket through gaps in the barriers. Your best score is saved in the browser.
+- **CSV Explorer** (`/csv-explorer`) – explore, filter, profile, pivot, chart, query with SQL and transform CSV data, entirely in the browser (nothing is uploaded). It is a separate TypeScript app in [`src/CsvExplorer`](src/CsvExplorer/README.md), embedded in the page.
 
 ## Run locally
 
 ```bash
+# build the CSV Explorer front end once (needs Node 22+); output goes to src/SotoLabs/wwwroot/apps/
+(cd src/CsvExplorer && npm ci && npm run build)
+
 dotnet run --project src/SotoLabs
 ```
+
+Without the front-end build, the CSV Explorer page shows instructions for building it instead.
+See [src/CsvExplorer/README.md](src/CsvExplorer/README.md) for its tests, benchmarks and
+development server.
 
 ## Tests
 
 ```bash
 dotnet test SotoLabs.slnx        # unit and component tests (xUnit + bUnit)
-scripts/e2e.sh                   # publishes Release and runs the browser tests (Playwright, Chromium)
+scripts/e2e.sh                   # publishes Release and runs the Notepad browser tests (Playwright, Chromium)
 ```
 
 The browser tests need Node.js 20+ and Playwright: run `npm install --prefix tests/e2e`, then
@@ -34,8 +42,9 @@ The browser tests need Node.js 20+ and Playwright: run `npm install --prefix tes
 The workflow in `.github/workflows/deploy-pages.yml` publishes the app on every push to `main`
 (or when run manually from the Actions tab). It:
 
-- runs the unit tests first; a failing test stops the deployment,
-
+- runs the .NET unit tests first; a failing test stops the deployment,
+- builds the CSV Explorer front end (`npm ci`, `npm test`, `npm run build`) before publishing, so the
+  site always ships a fresh build,
 - sets `<base href>` to `/<repo-name>/` so the app works as a project site,
 - copies `index.html` to `404.html` so deep links like `/calculator` work on refresh,
 - adds `.nojekyll` so GitHub Pages serves the `_framework` folder.

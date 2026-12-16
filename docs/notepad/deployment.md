@@ -9,11 +9,12 @@ hosted on GitHub Pages or any static host. There is no server code and no backen
 
 1. Runs the unit and component tests (`dotnet test SotoLabs.slnx -c Release`). A failing test stops
    the deployment.
-2. Publishes the app (`dotnet publish src/SotoLabs/SotoLabs.csproj -c Release`).
-3. Sets `<base href>` to `/<repository-name>/` so the app works as a project site.
-4. Copies `index.html` to `404.html` so deep links such as `/SotoLabs/notepad` load the app on refresh.
-5. Adds `.nojekyll` so the `_framework` folder is served.
-6. Uploads and deploys the result with the official Pages actions.
+2. Builds and tests the CSV Explorer front end, which is a separate app on the same site.
+3. Publishes the app (`dotnet publish src/SotoLabs/SotoLabs.csproj -c Release`).
+4. Sets `<base href>` to `/<repository-name>/` so the app works as a project site.
+5. Copies `index.html` to `404.html` so deep links such as `/SotoLabs/notepad` load the app on refresh.
+6. Adds `.nojekyll` so the `_framework` folder is served.
+7. Uploads and deploys the result with the official Pages actions.
 
 One-time setup: in the repository go to **Settings → Pages** and set **Source** to **GitHub Actions**.
 The site is then at `https://<user>.github.io/<repository-name>/`, and Notepad at

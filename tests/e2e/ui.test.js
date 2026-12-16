@@ -29,6 +29,9 @@ test("the rest of the site still works and links to Notepad", async () => {
     await page.click("a.nav-link[href='rocket-hop']");
     await page.locator(".game svg").waitFor();
 
+    await page.click("a.nav-link[href='csv-explorer']");
+    await page.locator("h1", { hasText: "CSV Explorer" }).waitFor();
+
     await page.click("a.nav-link[href='notepad']");
     await h.editor(page).waitFor();
     // Notepad replaces the site layout: no sidebar, and the app fills the window without scrolling.

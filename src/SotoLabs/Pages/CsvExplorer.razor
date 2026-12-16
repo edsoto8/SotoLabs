@@ -1,0 +1,58 @@
+@page "/csv-explorer"
+@inject HttpClient Http
+
+<PageTitle>CSV Explorer</PageTitle>
+
+<div class="csv-header">
+    <div>
+        <h1>CSV Explorer</h1>
+        <p class="intro">
+            Explore, profile, chart, pivot, query with SQL and clean up CSV data.
+            <span class="private">Everything runs in your browser; your data is never uploaded.</span>
+        </p>
+    </div>
+    <a class="btn btn-outline-primary btn-sm" href="@AppPath" target="_blank" rel="noopener">Open in a new tab ↗</a>
+</div>
+
+@if (status == AppStatus.Missing)
+{
+    <div class="alert alert-warning" role="alert">
+        <strong>The CSV Explorer app has not been built yet.</strong>
+        It is a separate front-end in <code>src/CsvExplorer</code>. Build it with
+        <code>cd src/CsvExplorer &amp;&amp; npm ci &amp;&amp; npm run build</code>,
+        which writes it to <code>wwwroot/apps/csv-explorer</code>, then reload this page.
+    </div>
+}
+else if (status == AppStatus.Ready)
+{
+    <iframe class="csv-frame" src="@AppPath" title="CSV Explorer"
+            allow="clipboard-read; clipboard-write; fullscreen" allowfullscreen></iframe>
+}
+else
+{
+    <p class="loading">Loading CSV Explorer…</p>
+}
+
+@code {
+    // The explorer is a standalone front-end bundled into wwwroot (see src/CsvExplorer).
+    private const string AppPath = "apps/csv-explorer/index.html";
+
+    private enum AppStatus { Checking, Ready, Missing }
+
+    private AppStatus status = AppStatus.Checking;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Head, AppPath);
+            using var response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+            // Missing files are a 404 (GitHub Pages serves 404.html with a 404 status).
+            status = response.IsSuccessStatusCode ? AppStatus.Ready : AppStatus.Missing;
+        }
+        catch (HttpRequestException)
+        {
+            status = AppStatus.Missing;
+        }
+    }
+}
