@@ -63,6 +63,7 @@ public static class Format
         if (seconds < 60) return "just now";
         if (seconds < 3600) return $"{seconds / 60} min ago";
         if (seconds < 86400) return $"{seconds / 3600} h ago";
+        if (seconds < 86400 * 2) return "1 day ago";
         if (seconds < 86400 * 14) return $"{seconds / 86400} days ago";
         return Date(ms);
     }

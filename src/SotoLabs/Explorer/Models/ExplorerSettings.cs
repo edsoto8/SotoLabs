@@ -95,11 +95,13 @@ public sealed class ExplorerSettings
         ContentSearchMaxFiles = Math.Clamp(ContentSearchMaxFiles, 10, 100_000);
         SearchConcurrency = Math.Clamp(SearchConcurrency, 1, 16);
         IndexBatchSize = Math.Clamp(IndexBatchSize, 100, 10_000);
-        IndexExclusions = (IndexExclusions ?? []).Select(e => e.Trim()).Where(e => e.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        Shortcuts ??= [];
+        IndexExclusions = (IndexExclusions ?? []).OfType<string>().Select(e => e.Trim()).Where(e => e.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        // Stored JSON may hold nulls (hand-edited or corrupted storage); drop them instead of crashing later.
+        Shortcuts = (Shortcuts ?? []).Where(kv => kv.Value is not null)
+            .ToDictionary(kv => kv.Key, kv => kv.Value.OfType<string>().ToList(), StringComparer.Ordinal);
 
         // Columns: keep known columns once each, add any missing, keep widths sane.
-        var columns = (Columns ?? []).Where(c => Enum.IsDefined(c.Column)).DistinctBy(c => c.Column).ToList();
+        var columns = (Columns ?? []).Where(c => c is not null && Enum.IsDefined(c.Column)).DistinctBy(c => c.Column).ToList();
         foreach (var d in ColumnSetting.Defaults())
         {
             if (columns.All(c => c.Column != d.Column)) columns.Add(d);

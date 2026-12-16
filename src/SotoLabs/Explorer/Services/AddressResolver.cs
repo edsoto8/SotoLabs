@@ -22,7 +22,7 @@ public static class AddressResolver
         }
 
         // Absolute OS paths can't be resolved: browsers never reveal where a folder lives on disk.
-        if (trimmed.Length >= 2 && trimmed[1] == ':' || trimmed.StartsWith("~/") || trimmed.StartsWith("//"))
+        if (trimmed.Length >= 2 && trimmed[1] == ':' || trimmed == "~" || trimmed.StartsWith("~/") || trimmed.StartsWith("//"))
         {
             error = "Browsers don't expose disk paths. Start with a location name, e.g. " + (mounts.FirstOrDefault()?.DisplayName ?? "Documents") + "/…";
             return null;
