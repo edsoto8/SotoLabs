@@ -347,10 +347,27 @@ public partial class ExplorerPage : IAsyncDisposable
     public async Task OnCommand(string command, string region, int pane)
     {
         if (!ready) return;
+        // Any command (Enter, arrows, Backspace…) ends the current type-ahead word, so typing a name
+        // right after opening a folder searches the new folder from scratch.
+        typeAheadAt = DateTime.MinValue;
         if (pane >= 0 && pane < Tab.Panes.Count && Tab.ActivePaneIndex != pane)
         {
             Tab.ActivePaneIndex = pane;
             SchedulePreview();
+        }
+
+        // Keys pressed while a folder is still being read (e.g. Enter right after typing a name in
+        // a folder that just opened) wait for its entries instead of acting on an empty list.
+        if (region == "list" && Pane.Loading)
+        {
+            var waitingPane = Pane;
+            for (var i = 0; i < 150 && waitingPane.Loading; i++) await Task.Delay(20);
+            if (waitingPane != Pane) return;
+            if (pendingTypeAhead is { Length: > 0 } letters)
+            {
+                pendingTypeAhead = null;
+                if (Pane.TypeAhead(letters, true)) revealCursor = true;
+            }
         }
 
         try
@@ -367,6 +384,7 @@ public partial class ExplorerPage : IAsyncDisposable
 
     private string typeAhead = "";
     private DateTime typeAheadAt;
+    private string? pendingTypeAhead;
 
     [JSInvokable]
     public Task OnTypeAhead(string key, string region, int pane)
@@ -383,6 +401,14 @@ public partial class ExplorerPage : IAsyncDisposable
         else
         {
             if (pane >= 0 && pane < Tab.Panes.Count) Tab.ActivePaneIndex = pane;
+            if (Pane.Loading)
+            {
+                // The folder is still being read: apply the letters once its entries arrive.
+                pendingTypeAhead = typeAhead;
+                return Task.CompletedTask;
+            }
+
+            pendingTypeAhead = null;
             // Repeating one letter cycles through names starting with it.
             var prefix = typeAhead.Length > 1 && typeAhead.All(c => char.ToLowerInvariant(c) == char.ToLowerInvariant(typeAhead[0])) ? key : typeAhead;
             if (Pane.TypeAhead(prefix, restart || prefix.Length == 1)) AfterCursorMove();
@@ -488,6 +514,12 @@ public partial class ExplorerPage : IAsyncDisposable
         else revealCursor = true;
         if (pane == Pane)
         {
+            if (pendingTypeAhead is { Length: > 0 } letters)
+            {
+                pendingTypeAhead = null;
+                if (pane.TypeAhead(letters, true)) revealCursor = true;
+            }
+
             SyncSidebarToPane();
             if (!searchFocused) searchText = loc.IsSearch ? loc.Query ?? "" : pane.FilterText;
         }

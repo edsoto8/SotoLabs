@@ -309,7 +309,12 @@ public partial class ExplorerPage
         else
         {
             await GoAsync(Pane, PaneLocation.Folder(target.RootId, EntryPath.Parent(target.Path)), focusName: EntryPath.Name(target.Path));
-            if (Pane.Current?.Path == target.Path && !S.ShowPreview) await ShowQuickLookAsync();
+            if (Pane.Current?.Path == target.Path && !S.ShowPreview)
+            {
+                // Quick Look takes focus itself (arrows step through files, Esc returns to the list).
+                await ShowQuickLookAsync();
+                return;
+            }
         }
 
         FocusAfterRender("list");
