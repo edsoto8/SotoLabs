@@ -2,4 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/SotoLabs/SotoLabs.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SotoLabs.Tests/SotoLabs.Tests.csproj" />
+  </Folder>
 </Solution>

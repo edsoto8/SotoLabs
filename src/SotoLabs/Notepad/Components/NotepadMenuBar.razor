@@ -1,0 +1,142 @@
+@* File / Edit / View menu bar with a settings button. Follows the WAI-ARIA menubar pattern. *@
+@inject EditorInteropService Editor
+
+<div class="np-menubar-row">
+    <div class="np-menubar" role="menubar" aria-label="Notepad menu">
+        @for (var i = 0; i < Menus.Length; i++)
+        {
+            var index = i;
+            var name = Menus[i];
+            <button type="button" class="np-menubar-item @(openMenu == name ? "np-open" : "")" role="menuitem"
+                    aria-haspopup="menu" aria-expanded="@(openMenu == name ? "true" : "false")"
+                    tabindex="@(index == focusIndex ? 0 : -1)" @ref="buttons[index]"
+                    @onclick="e => ToggleAsync(index, e.Detail == 0)"
+                    @onmouseenter="() => HoverAsync(index)"
+                    @onkeydown="e => OnButtonKeyDown(e, index)">
+                @name
+            </button>
+        }
+    </div>
+    <button type="button" class="np-icon-button np-settings-button" title="Settings" aria-label="Settings"
+            @onclick="OnSettings">
+        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M8 5.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Zm0 4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Zm6.2-2.6-1.3-.3a5 5 0 0 0-.5-1.2l.7-1.1a.6.6 0 0 0-.1-.7l-1-1a.6.6 0 0 0-.8-.1l-1.1.7a5 5 0 0 0-1.2-.5L8.6 1.4A.6.6 0 0 0 8 1H7a.6.6 0 0 0-.6.5l-.3 1.3a5 5 0 0 0-1.2.5l-1.1-.7a.6.6 0 0 0-.7.1l-1 1a.6.6 0 0 0-.1.7l.7 1.1a5 5 0 0 0-.5 1.2l-1.3.3A.6.6 0 0 0 1 7.5v1c0 .3.2.5.5.6l1.3.3c.1.4.3.8.5 1.2l-.7 1.1a.6.6 0 0 0 .1.7l1 1c.2.2.5.2.7.1l1.1-.7c.4.2.8.4 1.2.5l.3 1.3c.1.3.3.5.6.5h1c.3 0 .5-.2.6-.5l.3-1.3c.4-.1.8-.3 1.2-.5l1.1.7c.2.1.5.1.7-.1l1-1c.2-.2.2-.5.1-.7l-.7-1.1c.2-.4.4-.8.5-1.2l1.3-.3c.3-.1.5-.3.5-.6v-1a.6.6 0 0 0-.5-.6Zm-.5 1.2-1.6.4-.1.3a4 4 0 0 1-.6 1.5l-.2.3.9 1.4-.6.6-1.4-.9-.3.2a4 4 0 0 1-1.5.6l-.3.1-.4 1.6h-.8l-.4-1.6-.3-.1a4 4 0 0 1-1.5-.6l-.3-.2-1.4.9-.6-.6.9-1.4-.2-.3a4 4 0 0 1-.6-1.5l-.1-.3-1.6-.4v-.8l1.6-.4.1-.3a4 4 0 0 1 .6-1.5l.2-.3-.9-1.4.6-.6 1.4.9.3-.2a4 4 0 0 1 1.5-.6l.3-.1L7.1 2h.8l.4 1.6.3.1a4 4 0 0 1 1.5.6l.3.2 1.4-.9.6.6-.9 1.4.2.3c.3.5.5 1 .6 1.5l.1.3 1.6.4v.8Z"/></svg>
+    </button>
+</div>
+
+@if (openMenu is not null && entries is not null)
+{
+    <div class="np-menu-catcher" @onmousedown="CloseAsync" @oncontextmenu="CloseAsync" @oncontextmenu:preventDefault="true"></div>
+    <MenuList Entries="entries" X="menuX" Y="menuY" Label="@openMenu" HighlightFirst="openedByKeyboard"
+              OnSelect="SelectAsync" OnClose="CloseAndFocusAsync" OnNavigate="NavigateAsync" />
+}
+
+@code {
+    private static readonly string[] Menus = ["File", "Edit", "View"];
+    private readonly ElementReference[] buttons = new ElementReference[Menus.Length];
+    private string? openMenu;
+    private IReadOnlyList<MenuEntry>? entries;
+    private double menuX;
+    private double menuY;
+    private int focusIndex;
+    private bool openedByKeyboard;
+
+    /// <summary>Builds the entries for a menu ("File", "Edit", "View") at the moment it opens.</summary>
+    [Parameter, EditorRequired] public Func<string, IReadOnlyList<MenuEntry>> BuildMenu { get; set; } = default!;
+    [Parameter] public EventCallback<MenuEntry> OnSelect { get; set; }
+    [Parameter] public EventCallback OnSettings { get; set; }
+
+    /// <summary>Raised when a menu closes without a selection, so focus can return to the editor.</summary>
+    [Parameter] public EventCallback OnDismiss { get; set; }
+
+
+    public Task OpenAsync(string name, bool keyboard = true)
+    {
+        var index = Array.IndexOf(Menus, name);
+        return index < 0 ? Task.CompletedTask : OpenIndexAsync(index, keyboard);
+    }
+
+    public void Close()
+    {
+        openMenu = null;
+        entries = null;
+        StateHasChanged();
+    }
+
+    private async Task OpenIndexAsync(int index, bool keyboard)
+    {
+        focusIndex = index;
+        openedByKeyboard = keyboard;
+        var rect = await Editor.GetRectAsync(buttons[index]);
+        menuX = rect?.Left ?? 0;
+        menuY = rect?.Bottom ?? 0;
+        entries = BuildMenu(Menus[index]);
+        openMenu = Menus[index];
+        StateHasChanged();
+    }
+
+    private Task ToggleAsync(int index, bool keyboard)
+    {
+        if (openMenu == Menus[index])
+        {
+            Close();
+            return OnDismiss.InvokeAsync();
+        }
+
+        return OpenIndexAsync(index, keyboard);
+    }
+
+    private async Task HoverAsync(int index)
+    {
+        if (openMenu is not null && openMenu != Menus[index]) await OpenIndexAsync(index, false);
+    }
+
+    private async Task NavigateAsync(int direction)
+    {
+        var index = Array.IndexOf(Menus, openMenu);
+        var next = ((index + direction) % Menus.Length + Menus.Length) % Menus.Length;
+        await OpenIndexAsync(next, true);
+    }
+
+    private async Task SelectAsync(MenuEntry entry)
+    {
+        Close();
+        await OnSelect.InvokeAsync(entry);
+    }
+
+    private async Task CloseAsync()
+    {
+        Close();
+        await OnDismiss.InvokeAsync();
+    }
+
+    private async Task CloseAndFocusAsync()
+    {
+        var index = Math.Max(0, Array.IndexOf(Menus, openMenu));
+        Close();
+        await Editor.FocusElementAsync(buttons[index]);
+    }
+
+    private async Task OnButtonKeyDown(KeyboardEventArgs e, int index)
+    {
+        switch (e.Key)
+        {
+            case "ArrowRight":
+                focusIndex = (index + 1) % Menus.Length;
+                await Editor.FocusElementAsync(buttons[focusIndex]);
+                break;
+            case "ArrowLeft":
+                focusIndex = (index - 1 + Menus.Length) % Menus.Length;
+                await Editor.FocusElementAsync(buttons[focusIndex]);
+                break;
+            case "ArrowDown":
+            case "Enter":
+            case " ":
+                // Enter/Space also raise click; only ArrowDown needs to open here.
+                if (e.Key == "ArrowDown") await OpenIndexAsync(index, true);
+                break;
+            case "Escape":
+                await OnDismiss.InvokeAsync();
+                break;
+        }
+    }
+}

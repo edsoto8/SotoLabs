@@ -1,0 +1,214 @@
+@* Settings: appearance, font, editing, startup, privacy and storage. Changes apply immediately. *@
+@inject SettingsService SettingsService
+
+<ModalDialog Title="Settings" OnCancel="OnClose" CssClass="np-dialog-settings">
+    <ChildContent>
+        <div class="np-settings">
+            <section aria-labelledby="np-set-appearance">
+                <h3 id="np-set-appearance">Appearance</h3>
+                <fieldset class="np-setting">
+                    <legend>App theme</legend>
+                    <div class="np-radio-row">
+                        @foreach (var mode in Enum.GetValues<ThemeMode>())
+                        {
+                            <label class="np-radio">
+                                <input type="radio" name="np-theme" checked="@(S.Theme == mode)"
+                                       @onchange="() => Update(s => s.Theme = mode)" />
+                                @(mode == ThemeMode.System ? "Use system setting" : mode.ToString())
+                            </label>
+                        }
+                    </div>
+                </fieldset>
+            </section>
+
+            <section aria-labelledby="np-set-font">
+                <h3 id="np-set-font">Font</h3>
+                <div class="np-setting-grid">
+                    <label for="np-font-family">Family</label>
+                    <select id="np-font-family" class="np-input" value="@S.FontFamily"
+                            @onchange="e => Update(s => s.FontFamily = e.Value?.ToString() ?? s.FontFamily)">
+                        @foreach (var font in NotepadSettings.FontFamilies)
+                        {
+                            <option value="@font.Name">@font.Name</option>
+                        }
+                    </select>
+
+                    <label for="np-font-style">Style</label>
+                    <select id="np-font-style" class="np-input" value="@S.FontStyle"
+                            @onchange="e => Update(s => s.FontStyle = Enum.Parse<FontStyleOption>(e.Value?.ToString() ?? nameof(FontStyleOption.Regular)))">
+                        <option value="@FontStyleOption.Regular">Regular</option>
+                        <option value="@FontStyleOption.Italic">Italic</option>
+                        <option value="@FontStyleOption.Bold">Bold</option>
+                        <option value="@FontStyleOption.BoldItalic">Bold italic</option>
+                    </select>
+
+                    <label for="np-font-size">Size</label>
+                    <select id="np-font-size" class="np-input" value="@S.FontSize"
+                            @onchange="e => Update(s => s.FontSize = int.TryParse(e.Value?.ToString(), out var v) ? v : s.FontSize)">
+                        @foreach (var size in FontSizes)
+                        {
+                            <option value="@size">@size</option>
+                        }
+                    </select>
+                </div>
+                <div class="np-font-preview" aria-label="Font preview"
+                     style="font-family:@S.FontCss;font-size:@(S.FontSize)pt;font-weight:@S.FontWeightCss;font-style:@S.FontStyleCss">
+                    The quick brown fox jumps over the lazy dog. 0123456789
+                </div>
+            </section>
+
+            <section aria-labelledby="np-set-editing">
+                <h3 id="np-set-editing">Editing</h3>
+                <label class="np-toggle">
+                    <input type="checkbox" checked="@S.WordWrap" @onchange="e => Update(s => s.WordWrap = IsChecked(e))" />
+                    <span>Word wrap</span>
+                </label>
+                <label class="np-toggle">
+                    <input type="checkbox" checked="@S.SpellCheck" @onchange="e => Update(s => s.SpellCheck = IsChecked(e))" />
+                    <span>Spell check <small>(uses your browser's spell checker)</small></span>
+                </label>
+                <label class="np-toggle">
+                    <input type="checkbox" checked="@S.AutoCorrect" @onchange="e => Update(s => s.AutoCorrect = IsChecked(e))" />
+                    <span>Autocorrect <small>(supported by Safari and mobile keyboards)</small></span>
+                </label>
+                <label class="np-toggle">
+                    <input type="checkbox" checked="@S.ShowStatusBar" @onchange="e => Update(s => s.ShowStatusBar = IsChecked(e))" />
+                    <span>Status bar</span>
+                </label>
+                <div class="np-setting-grid">
+                    <label for="np-tab-width">Tab width</label>
+                    <select id="np-tab-width" class="np-input" value="@S.TabWidth"
+                            @onchange="e => Update(s => s.TabWidth = int.TryParse(e.Value?.ToString(), out var v) ? v : s.TabWidth)">
+                        @foreach (var width in new[] { 2, 3, 4, 8 })
+                        {
+                            <option value="@width">@width spaces</option>
+                        }
+                    </select>
+
+                    <label for="np-default-encoding">New file encoding</label>
+                    <select id="np-default-encoding" class="np-input" value="@S.DefaultEncoding"
+                            @onchange="e => Update(s => s.DefaultEncoding = Enum.Parse<TextEncoding>(e.Value?.ToString() ?? nameof(TextEncoding.Utf8)))">
+                        @foreach (var encoding in TextEncodingExtensions.All)
+                        {
+                            <option value="@encoding">@encoding.Description()</option>
+                        }
+                    </select>
+
+                    <label for="np-default-eol">New file line endings</label>
+                    <select id="np-default-eol" class="np-input" value="@S.DefaultLineEnding"
+                            @onchange="e => Update(s => s.DefaultLineEnding = Enum.Parse<LineEnding>(e.Value?.ToString() ?? nameof(LineEnding.CrLf)))">
+                        @foreach (var ending in Enum.GetValues<LineEnding>())
+                        {
+                            <option value="@ending">@ending.DisplayName()</option>
+                        }
+                    </select>
+                </div>
+            </section>
+
+            <section aria-labelledby="np-set-startup">
+                <h3 id="np-set-startup">Startup</h3>
+                <fieldset class="np-setting">
+                    <legend>When Notepad starts</legend>
+                    <label class="np-radio">
+                        <input type="radio" name="np-startup" checked="@(S.Startup == StartupBehavior.RestoreSession)"
+                               @onchange="() => Update(s => s.Startup = StartupBehavior.RestoreSession)" />
+                        Open content from the previous session
+                    </label>
+                    <label class="np-radio">
+                        <input type="radio" name="np-startup" checked="@(S.Startup == StartupBehavior.NewDocument)"
+                               @onchange="() => Update(s => s.Startup = StartupBehavior.NewDocument)" />
+                        Start with a new, empty document
+                    </label>
+                </fieldset>
+                <fieldset class="np-setting">
+                    <legend>Opening files</legend>
+                    <label class="np-radio">
+                        <input type="radio" name="np-open-in" checked="@(S.OpenFilesIn == OpenFilesIn.NewTab)"
+                               @onchange="() => Update(s => s.OpenFilesIn = OpenFilesIn.NewTab)" />
+                        Open in a new tab
+                    </label>
+                    <label class="np-radio">
+                        <input type="radio" name="np-open-in" checked="@(S.OpenFilesIn == OpenFilesIn.NewWindow)"
+                               @onchange="() => Update(s => s.OpenFilesIn = OpenFilesIn.NewWindow)" />
+                        Open in a new window <small>(pop-ups must be allowed)</small>
+                    </label>
+                </fieldset>
+            </section>
+
+            <section aria-labelledby="np-set-privacy">
+                <h3 id="np-set-privacy">Privacy and storage</h3>
+                <p class="np-setting-note">
+                    Notepad runs entirely in your browser. Documents are never uploaded: files are read and saved on this
+                    device, and session recovery data is kept in this browser's storage (IndexedDB) for this site only.
+                    Session recovery is not the same as saving — use Save to write changes to your file.
+                </p>
+                <label class="np-toggle">
+                    <input type="checkbox" checked="@S.SessionRecovery" @onchange="e => Update(s => s.SessionRecovery = IsChecked(e))" />
+                    <span>Session recovery <small>(keep open tabs and unsaved text after a refresh or restart)</small></span>
+                </label>
+                @if (!StorageAvailable)
+                {
+                    <p class="np-setting-note np-warning-text" role="note">Browser storage is unavailable, so session recovery can't work right now.</p>
+                }
+                <div class="np-button-row">
+                    <button type="button" class="np-button" @onclick="() => Run(OnClearRecent, Settings.ClearedRecent)">Clear recent files</button>
+                    <button type="button" class="np-button" @onclick="() => Run(OnClearSession, Settings.ClearedSession)">Clear session data</button>
+                    <button type="button" class="np-button" @onclick="ResetAsync">Reset preferences</button>
+                </div>
+                @if (feedback is not null)
+                {
+                    <p class="np-setting-note" role="status">@feedback</p>
+                }
+            </section>
+
+            <section aria-labelledby="np-set-about">
+                <h3 id="np-set-about">About</h3>
+                <p class="np-setting-note">Notepad for SotoLabs — a plain-text editor built with Blazor WebAssembly.</p>
+            </section>
+        </div>
+    </ChildContent>
+    <Buttons>
+        <button type="button" class="np-button np-primary" @onclick="OnClose">Close</button>
+    </Buttons>
+</ModalDialog>
+
+@code {
+    private static readonly int[] FontSizes = [8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72];
+    private string? feedback;
+
+    private static class Settings
+    {
+        public const string ClearedRecent = "Recent files cleared.";
+        public const string ClearedSession = "Stored session data cleared. Open tabs will be saved again while session recovery is on.";
+    }
+
+    private NotepadSettings S => SettingsService.Current;
+
+    [Parameter] public bool StorageAvailable { get; set; } = true;
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback OnChanged { get; set; }
+    [Parameter] public EventCallback OnClearRecent { get; set; }
+    [Parameter] public EventCallback OnClearSession { get; set; }
+
+    private static bool IsChecked(ChangeEventArgs e) => e.Value is true || (e.Value is string s && bool.TryParse(s, out var b) && b);
+
+    private async Task Update(Action<NotepadSettings> change)
+    {
+        await SettingsService.UpdateAsync(change);
+        feedback = SettingsService.CanPersist ? null : "Preferences can't be stored in this browser; they'll reset when you leave.";
+        await OnChanged.InvokeAsync();
+    }
+
+    private async Task Run(EventCallback action, string message)
+    {
+        await action.InvokeAsync();
+        feedback = message;
+    }
+
+    private async Task ResetAsync()
+    {
+        await SettingsService.ResetAsync();
+        feedback = "Preferences reset to their defaults.";
+        await OnChanged.InvokeAsync();
+    }
+}

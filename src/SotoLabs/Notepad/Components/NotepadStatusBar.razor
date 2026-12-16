@@ -1,0 +1,39 @@
+@* Ln/Col, character counts, zoom, line endings and encoding. Subscribes to the status store
+   directly so typing re-renders only this component. *@
+@implements IDisposable
+@inject EditorStatusStore Status
+
+<footer class="np-statusbar" aria-label="Status bar">
+    <span class="np-status-item np-status-position" aria-live="off">Ln @S.Line, Col @S.Column</span>
+    <span class="np-status-item np-status-count">@CountText</span>
+    <span class="np-status-spacer"></span>
+    <span class="np-status-item np-status-zoom" title="Zoom">@(ZoomPercent)%</span>
+    <button type="button" class="np-status-item np-status-button" title="Line endings — click to change"
+            aria-haspopup="menu" @onclick="e => OnLineEndingMenu.InvokeAsync(e)">
+        @LineEndingText
+    </button>
+    <button type="button" class="np-status-item np-status-button" title="Encoding — click to change"
+            aria-haspopup="menu" @onclick="e => OnEncodingMenu.InvokeAsync(e)">
+        @EncodingText
+    </button>
+</footer>
+
+@code {
+    private EditorState S => Status.Current;
+
+    [Parameter] public int ZoomPercent { get; set; } = 100;
+    [Parameter] public string LineEndingText { get; set; } = "";
+    [Parameter] public string EncodingText { get; set; } = "";
+    [Parameter] public EventCallback<MouseEventArgs> OnLineEndingMenu { get; set; }
+    [Parameter] public EventCallback<MouseEventArgs> OnEncodingMenu { get; set; }
+
+    private string CountText => S.SelectedLength > 0
+        ? $"{S.SelectedLength:N0} of {S.Length:N0} {(S.Length == 1 ? "character" : "characters")}"
+        : $"{S.Length:N0} {(S.Length == 1 ? "character" : "characters")}";
+
+    protected override void OnInitialized() => Status.Changed += OnStatusChanged;
+
+    private void OnStatusChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Status.Changed -= OnStatusChanged;
+}

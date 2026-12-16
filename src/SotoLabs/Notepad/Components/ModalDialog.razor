@@ -1,0 +1,76 @@
+@* Shared shell for modal dialogs: backdrop, role="dialog", focus trap, Escape to cancel. *@
+@implements IAsyncDisposable
+@inject EditorInteropService Editor
+
+<div class="np-backdrop">
+    <div class="np-dialog @CssClass" role="@(IsAlert ? "alertdialog" : "dialog")" aria-modal="true"
+         aria-labelledby="@TitleId" aria-describedby="@DescriptionId"
+         @ref="element" @onkeydown="OnKeyDown" @onmousedown:stopPropagation="true">
+        <h2 class="np-dialog-title" id="@TitleId">@Title</h2>
+        <div class="np-dialog-body">
+            @ChildContent
+        </div>
+        @if (Buttons is not null)
+        {
+            <div class="np-dialog-buttons">
+                @Buttons
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private static int nextId;
+    private readonly int id = Interlocked.Increment(ref nextId);
+    private ElementReference element;
+    private IJSObjectReference? trap;
+    private bool closing;
+
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public RenderFragment? Buttons { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+    [Parameter] public string? CssClass { get; set; }
+    [Parameter] public bool IsAlert { get; set; }
+
+    /// <summary>Id of the element that describes the dialog (set on the message paragraph).</summary>
+    [Parameter] public string? DescriptionId { get; set; }
+
+    private string TitleId => $"np-dialog-title-{id}";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await Editor.SetModalAsync(true);
+            trap = await Editor.OpenDialogAsync(element);
+        }
+    }
+
+    private async Task OnKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") await OnCancel.InvokeAsync();
+    }
+
+
+    public async ValueTask DisposeAsync()
+    {
+        if (closing) return;
+        closing = true;
+        try
+        {
+            await Editor.SetModalAsync(false);
+            if (trap is not null)
+            {
+                await trap.InvokeVoidAsync("close", true);
+                await trap.DisposeAsync();
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        catch (InvalidOperationException)
+        {
+        }
+    }
+}
