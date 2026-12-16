@@ -1,0 +1,1013 @@
+/* Notepad — Windows 11 inspired (Fluent) styling.
+   Everything is scoped to .np-app; ::deep reaches child components and the textareas that
+   js/notepad/editor.js creates. Themes are CSS variables: light by default, dark when
+   data-theme="dark", or "system" following prefers-color-scheme. */
+
+.np-app {
+    --np-font-ui: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, sans-serif;
+    --np-strip: #eeeeee;
+    --np-surface: #ffffff;
+    --np-surface-hover: #f2f2f2;
+    --np-surface-pressed: #e8e8e8;
+    --np-editor-bg: #ffffff;
+    --np-editor-fg: #1a1a1a;
+    --np-text: #1a1a1a;
+    --np-text-secondary: #5c5c5c;
+    --np-text-disabled: #a0a0a0;
+    --np-border: #e3e3e3;
+    --np-border-strong: #c8c8c8;
+    --np-status: #f9f9f9;
+    --np-accent: #005fb8;
+    --np-accent-hover: #0067c0;
+    --np-accent-text: #ffffff;
+    --np-focus: #005fb8;
+    --np-menu-bg: #f9f9f9;
+    --np-menu-shadow: 0 8px 16px rgba(0, 0, 0, 0.14), 0 0 2px rgba(0, 0, 0, 0.12);
+    --np-dialog-shadow: 0 32px 64px rgba(0, 0, 0, 0.19), 0 2px 21px rgba(0, 0, 0, 0.15);
+    --np-backdrop: rgba(0, 0, 0, 0.3);
+    --np-selection: #b3d7ff;
+    --np-highlight: #ffe36b;
+    --np-info-bg: #f0f6fc;
+    --np-info-border: #cfe2f6;
+    --np-warning-bg: #fff4ce;
+    --np-warning-border: #f2dc95;
+    --np-error-bg: #fde7e9;
+    --np-error-border: #f3c2c6;
+    --np-error-text: #b0222b;
+    --np-input-bg: #ffffff;
+    --np-input-border: #d1d1d1;
+    --np-input-bottom: #868686;
+    color-scheme: light;
+
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow: hidden;
+    background: var(--np-surface);
+    color: var(--np-text);
+    font-family: var(--np-font-ui);
+    font-size: 14px;
+    line-height: 1.4;
+    -webkit-font-smoothing: antialiased;
+}
+
+.np-app[data-theme="dark"] {
+    --np-strip: #202020;
+    --np-surface: #2b2b2b;
+    --np-surface-hover: #353535;
+    --np-surface-pressed: #3d3d3d;
+    --np-editor-bg: #272727;
+    --np-editor-fg: #f3f3f3;
+    --np-text: #f3f3f3;
+    --np-text-secondary: #c5c5c5;
+    --np-text-disabled: #7a7a7a;
+    --np-border: #3a3a3a;
+    --np-border-strong: #4d4d4d;
+    --np-status: #202020;
+    --np-accent: #60cdff;
+    --np-accent-hover: #75d4ff;
+    --np-accent-text: #000000;
+    --np-focus: #60cdff;
+    --np-menu-bg: #2c2c2c;
+    --np-menu-shadow: 0 8px 16px rgba(0, 0, 0, 0.4), 0 0 2px rgba(0, 0, 0, 0.5);
+    --np-dialog-shadow: 0 32px 64px rgba(0, 0, 0, 0.5), 0 2px 21px rgba(0, 0, 0, 0.4);
+    --np-backdrop: rgba(0, 0, 0, 0.5);
+    --np-selection: #264f78;
+    --np-highlight: #806c00;
+    --np-info-bg: #1f2a36;
+    --np-info-border: #2d4258;
+    --np-warning-bg: #433519;
+    --np-warning-border: #5e4b24;
+    --np-error-bg: #442726;
+    --np-error-border: #623a38;
+    --np-error-text: #ff99a4;
+    --np-input-bg: #2d2d2d;
+    --np-input-border: #454545;
+    --np-input-bottom: #9a9a9a;
+    color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+    .np-app[data-theme="system"] {
+        --np-strip: #202020;
+        --np-surface: #2b2b2b;
+        --np-surface-hover: #353535;
+        --np-surface-pressed: #3d3d3d;
+        --np-editor-bg: #272727;
+        --np-editor-fg: #f3f3f3;
+        --np-text: #f3f3f3;
+        --np-text-secondary: #c5c5c5;
+        --np-text-disabled: #7a7a7a;
+        --np-border: #3a3a3a;
+        --np-border-strong: #4d4d4d;
+        --np-status: #202020;
+        --np-accent: #60cdff;
+        --np-accent-hover: #75d4ff;
+        --np-accent-text: #000000;
+        --np-focus: #60cdff;
+        --np-menu-bg: #2c2c2c;
+        --np-menu-shadow: 0 8px 16px rgba(0, 0, 0, 0.4), 0 0 2px rgba(0, 0, 0, 0.5);
+        --np-dialog-shadow: 0 32px 64px rgba(0, 0, 0, 0.5), 0 2px 21px rgba(0, 0, 0, 0.4);
+        --np-backdrop: rgba(0, 0, 0, 0.5);
+        --np-selection: #264f78;
+        --np-highlight: #806c00;
+        --np-info-bg: #1f2a36;
+        --np-info-border: #2d4258;
+        --np-warning-bg: #433519;
+        --np-warning-border: #5e4b24;
+        --np-error-bg: #442726;
+        --np-error-border: #623a38;
+        --np-error-text: #ff99a4;
+        --np-input-bg: #2d2d2d;
+        --np-input-border: #454545;
+        --np-input-bottom: #9a9a9a;
+        color-scheme: dark;
+    }
+}
+
+.np-app ::deep button {
+    font: inherit;
+    color: inherit;
+}
+
+.np-app ::deep :focus-visible {
+    outline: 2px solid var(--np-focus);
+    outline-offset: -2px;
+    border-radius: 4px;
+}
+
+/* ---- Title bar ---------------------------------------------------------------------- */
+
+.np-chrome {
+    display: contents;
+}
+
+.np-titlebar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 32px;
+    flex: none;
+    padding: 0 12px;
+    background: var(--np-strip);
+    font-size: 12px;
+    user-select: none;
+}
+
+.np-title {
+    margin: 0;
+    font-size: 12px;
+    font-weight: 400;
+}
+
+.np-title:focus {
+    outline: none;
+}
+
+.np-title-doc {
+    color: var(--np-text-secondary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.np-title-doc:not(:empty)::before {
+    content: "— ";
+}
+
+.np-titlebar-spacer {
+    flex: 1;
+}
+
+.np-home-link {
+    color: var(--np-text-secondary);
+    text-decoration: none;
+    padding: 2px 8px;
+    border-radius: 4px;
+}
+
+.np-home-link:hover {
+    background: var(--np-surface-hover);
+    color: var(--np-text);
+}
+
+/* ---- Tabs --------------------------------------------------------------------------- */
+
+.np-app ::deep .np-tabbar {
+    display: flex;
+    align-items: flex-end;
+    flex: none;
+    height: 38px;
+    padding: 0 8px;
+    background: var(--np-strip);
+    gap: 2px;
+}
+
+.np-app ::deep .np-tablist {
+    display: flex;
+    align-items: flex-end;
+    min-width: 0;
+    height: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: thin;
+    gap: 2px;
+}
+
+.np-app ::deep .np-tab {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 1 auto;
+    min-width: 96px;
+    max-width: 240px;
+    height: 32px;
+    padding: 0 6px 0 12px;
+    border-radius: 6px 6px 0 0;
+    color: var(--np-text-secondary);
+    cursor: default;
+    user-select: none;
+    white-space: nowrap;
+}
+
+.np-app ::deep .np-tab:hover {
+    background: var(--np-surface-hover);
+    color: var(--np-text);
+}
+
+.np-app ::deep .np-tab.np-active {
+    background: var(--np-surface);
+    color: var(--np-text);
+}
+
+.np-app ::deep .np-tab:not(.np-active) + .np-tab:not(.np-active):not(:hover)::before {
+    content: "";
+    position: absolute;
+    left: -2px;
+    top: 9px;
+    bottom: 9px;
+    width: 1px;
+    background: var(--np-border-strong);
+}
+
+.np-app ::deep .np-tab.np-dragging {
+    opacity: 0.5;
+}
+
+.np-app ::deep .np-tab.np-drop-before {
+    box-shadow: inset 2px 0 0 var(--np-accent);
+}
+
+.np-app ::deep .np-tab.np-drop-after {
+    box-shadow: inset -2px 0 0 var(--np-accent);
+}
+
+.np-app ::deep .np-tab-icon {
+    flex: none;
+    color: var(--np-accent);
+}
+
+.np-app ::deep .np-tab-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 12px;
+}
+
+.np-app ::deep .np-tab-dot {
+    font-size: 10px;
+    line-height: 1;
+    color: var(--np-text);
+}
+
+.np-app ::deep .np-tab-close {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 24px;
+    height: 24px;
+    margin-left: auto;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    opacity: 0;
+}
+
+.np-app ::deep .np-tab:hover .np-tab-close,
+.np-app ::deep .np-tab.np-active .np-tab-close,
+.np-app ::deep .np-tab-close:focus-visible {
+    opacity: 1;
+}
+
+.np-app ::deep .np-tab-close:hover {
+    background: var(--np-surface-pressed);
+}
+
+.np-app ::deep .np-tab-dot + .np-tab-close {
+    margin-left: 0;
+}
+
+.np-app ::deep .np-new-tab {
+    margin-bottom: 3px;
+}
+
+/* ---- Buttons and inputs ------------------------------------------------------------- */
+
+.np-app ::deep .np-icon-button {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 32px;
+    height: 28px;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--np-text);
+    cursor: default;
+}
+
+.np-app ::deep .np-icon-button:hover:not(:disabled),
+.np-app ::deep .np-icon-button.np-pressed {
+    background: var(--np-surface-hover);
+}
+
+.np-app ::deep .np-icon-button:active:not(:disabled) {
+    background: var(--np-surface-pressed);
+}
+
+.np-app ::deep .np-icon-button:disabled {
+    color: var(--np-text-disabled);
+}
+
+.np-app ::deep .np-button {
+    min-width: 96px;
+    min-height: 32px;
+    padding: 4px 12px;
+    border: 1px solid var(--np-border-strong);
+    border-radius: 4px;
+    background: var(--np-surface);
+    color: var(--np-text);
+    cursor: default;
+}
+
+.np-app ::deep .np-button:hover:not(:disabled) {
+    background: var(--np-surface-hover);
+}
+
+.np-app ::deep .np-button:active:not(:disabled) {
+    background: var(--np-surface-pressed);
+}
+
+.np-app ::deep .np-button.np-primary {
+    border-color: transparent;
+    background: var(--np-accent);
+    color: var(--np-accent-text);
+}
+
+.np-app ::deep .np-button.np-primary:hover:not(:disabled) {
+    background: var(--np-accent-hover);
+}
+
+.np-app ::deep .np-button.np-primary:focus-visible {
+    outline-offset: 1px;
+}
+
+.np-app ::deep .np-button:disabled {
+    color: var(--np-text-disabled);
+}
+
+.np-app ::deep .np-button.np-small {
+    min-width: 0;
+    min-height: 28px;
+    padding: 2px 10px;
+    font-size: 12px;
+}
+
+.np-app ::deep .np-input {
+    width: 100%;
+    min-height: 32px;
+    padding: 4px 10px;
+    border: 1px solid var(--np-input-border);
+    border-bottom-color: var(--np-input-bottom);
+    border-radius: 4px;
+    background: var(--np-input-bg);
+    color: var(--np-text);
+    font: inherit;
+}
+
+.np-app ::deep .np-input:focus {
+    outline: none;
+    border-bottom: 2px solid var(--np-accent);
+    padding-bottom: 3px;
+}
+
+.np-app ::deep .np-input.np-invalid {
+    border-bottom-color: var(--np-error-text);
+}
+
+/* ---- Menu bar and menus ------------------------------------------------------------- */
+
+.np-app ::deep .np-menubar-row {
+    display: flex;
+    align-items: center;
+    flex: none;
+    height: 36px;
+    padding: 0 6px;
+    background: var(--np-surface);
+    border-bottom: 1px solid var(--np-border);
+}
+
+.np-app ::deep .np-menubar {
+    display: flex;
+    flex: 1;
+    gap: 2px;
+}
+
+.np-app ::deep .np-menubar-item {
+    height: 28px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    font-size: 13px;
+    cursor: default;
+}
+
+.np-app ::deep .np-menubar-item:hover,
+.np-app ::deep .np-menubar-item.np-open {
+    background: var(--np-surface-hover);
+}
+
+.np-app ::deep .np-menu-catcher {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+}
+
+.np-app ::deep .np-menu {
+    position: fixed;
+    z-index: 50;
+    min-width: 220px;
+    max-width: min(360px, calc(100vw - 8px));
+    padding: 4px;
+    border: 1px solid var(--np-border);
+    border-radius: 8px;
+    background: var(--np-menu-bg);
+    box-shadow: var(--np-menu-shadow);
+    font-size: 13px;
+    outline: none;
+    user-select: none;
+}
+
+.np-app ::deep .np-menu.np-menu-nested {
+    position: absolute;
+    left: calc(100% - 4px);
+    top: -5px;
+}
+
+.np-app ::deep .np-menu-item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 30px;
+    padding: 0 10px 0 4px;
+    border-radius: 4px;
+    cursor: default;
+}
+
+.np-app ::deep .np-menu-item.np-highlighted {
+    background: var(--np-surface-hover);
+}
+
+.np-app ::deep .np-menu:focus-visible > .np-menu-item.np-highlighted {
+    outline: 1px solid var(--np-focus);
+    outline-offset: -1px;
+}
+
+.np-app ::deep .np-menu-item.np-disabled {
+    color: var(--np-text-disabled);
+}
+
+.np-app ::deep .np-menu-check {
+    width: 18px;
+    flex: none;
+    text-align: center;
+}
+
+.np-app ::deep .np-menu-label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.np-app ::deep .np-menu-shortcut {
+    padding-left: 24px;
+    color: var(--np-text-secondary);
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+.np-app ::deep .np-menu-arrow {
+    padding-left: 12px;
+    color: var(--np-text-secondary);
+}
+
+.np-app ::deep .np-menu-separator {
+    height: 1px;
+    margin: 4px -4px;
+    background: var(--np-border);
+}
+
+/* ---- Info bars ---------------------------------------------------------------------- */
+
+.np-infobars {
+    flex: none;
+}
+
+.np-infobar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 36px;
+    padding: 4px 8px 4px 12px;
+    border-bottom: 1px solid var(--np-info-border);
+    background: var(--np-info-bg);
+    font-size: 13px;
+}
+
+.np-infobar.np-warning {
+    border-color: var(--np-warning-border);
+    background: var(--np-warning-bg);
+}
+
+.np-infobar.np-error {
+    border-color: var(--np-error-border);
+    background: var(--np-error-bg);
+}
+
+.np-infobar-text {
+    flex: 1;
+    min-width: 0;
+}
+
+/* ---- Editor ------------------------------------------------------------------------- */
+
+.np-editor-area {
+    position: relative;
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    background: var(--np-editor-bg);
+}
+
+.np-app ::deep .np-editor-host {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+}
+
+.np-app ::deep .np-textarea,
+.np-app ::deep .np-mirror {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 6px 12px 12px;
+    border: 0;
+    border-radius: 0;
+    box-sizing: border-box;
+    font-family: var(--np-editor-font);
+    font-size: var(--np-editor-size);
+    font-weight: var(--np-editor-weight);
+    font-style: var(--np-editor-style);
+    line-height: 1.35;
+    letter-spacing: normal;
+    tab-size: var(--np-tab-size);
+    -moz-tab-size: var(--np-tab-size);
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+    word-break: normal;
+}
+
+.np-app ::deep .np-textarea {
+    display: block;
+    resize: none;
+    outline: none;
+    background: var(--np-editor-bg);
+    color: var(--np-editor-fg);
+    caret-color: var(--np-editor-fg);
+    overflow: auto;
+}
+
+.np-app ::deep .np-textarea:focus-visible {
+    outline: none;
+}
+
+.np-app ::deep .np-textarea::selection {
+    background: var(--np-selection);
+}
+
+.np-app ::deep .np-textarea[hidden] {
+    display: none;
+}
+
+.np-app ::deep .np-nowrap .np-textarea,
+.np-app ::deep .np-mirror.np-nowrap {
+    white-space: pre;
+    overflow-wrap: normal;
+}
+
+.np-app ::deep .np-nowrap .np-textarea {
+    overflow-x: auto;
+}
+
+/* Transparent copy of the text used to draw the active Find match. */
+.np-app ::deep .np-mirror {
+    display: none;
+    overflow: hidden;
+    color: transparent;
+    pointer-events: none;
+    background: transparent;
+}
+
+.np-app ::deep .np-mirror.np-visible {
+    display: block;
+}
+
+.np-app ::deep .np-mirror mark {
+    color: transparent;
+    background: var(--np-highlight);
+    border-radius: 2px;
+    opacity: 0.6;
+}
+
+.np-loading {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    color: var(--np-text-secondary);
+    background: var(--np-editor-bg);
+}
+
+.np-drop-overlay {
+    position: absolute;
+    inset: 8px;
+    z-index: 30;
+    display: none;
+    place-items: center;
+    border: 2px dashed var(--np-accent);
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--np-editor-bg) 85%, transparent);
+    color: var(--np-text);
+    font-size: 16px;
+    pointer-events: none;
+}
+
+.np-app.np-dropping .np-drop-overlay {
+    display: grid;
+}
+
+/* ---- Find / replace ----------------------------------------------------------------- */
+
+.np-app ::deep .np-find {
+    position: absolute;
+    top: 8px;
+    right: 24px;
+    z-index: 20;
+    width: min(420px, calc(100% - 32px));
+    padding: 6px;
+    border: 1px solid var(--np-border);
+    border-radius: 8px;
+    background: var(--np-menu-bg);
+    box-shadow: var(--np-menu-shadow);
+}
+
+.np-app ::deep .np-find-row {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+}
+
+.np-app ::deep .np-replace-row {
+    margin-top: 6px;
+    padding-left: 34px;
+    gap: 6px;
+}
+
+.np-app ::deep .np-find-input {
+    flex: 1;
+    min-width: 0;
+    min-height: 30px;
+}
+
+.np-app ::deep .np-find-toggle svg {
+    transition: transform 0.15s ease;
+}
+
+.np-app ::deep .np-find-toggle svg.np-rotated {
+    transform: rotate(90deg);
+}
+
+.np-app ::deep .np-find-options {
+    display: flex;
+    gap: 16px;
+    padding: 6px 0 0 34px;
+}
+
+.np-app ::deep .np-find-status {
+    padding: 4px 0 0 34px;
+    color: var(--np-text-secondary);
+    font-size: 12px;
+}
+
+.np-app ::deep .np-find-status:empty {
+    display: none;
+}
+
+/* ---- Status bar --------------------------------------------------------------------- */
+
+.np-app ::deep .np-statusbar {
+    display: flex;
+    align-items: stretch;
+    flex: none;
+    height: 26px;
+    padding: 0 8px;
+    border-top: 1px solid var(--np-border);
+    background: var(--np-status);
+    color: var(--np-text-secondary);
+    font-size: 12px;
+    white-space: nowrap;
+    overflow: hidden;
+    user-select: none;
+}
+
+.np-app ::deep .np-status-item {
+    display: flex;
+    align-items: center;
+    padding: 0 12px;
+}
+
+.np-app ::deep .np-status-item + .np-status-item,
+.np-app ::deep .np-status-spacer + .np-status-item {
+    border-left: 1px solid var(--np-border);
+}
+
+.np-app ::deep .np-status-spacer {
+    flex: 1;
+}
+
+.np-app ::deep .np-status-button {
+    border: 0;
+    border-left: 1px solid var(--np-border);
+    background: transparent;
+    color: inherit;
+    font-size: 12px;
+    cursor: default;
+}
+
+.np-app ::deep .np-status-button:hover {
+    background: var(--np-surface-hover);
+    color: var(--np-text);
+}
+
+/* ---- Dialogs ------------------------------------------------------------------------ */
+
+.np-app ::deep .np-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: grid;
+    place-items: center;
+    padding: 16px;
+    background: var(--np-backdrop);
+}
+
+.np-app ::deep .np-dialog {
+    display: flex;
+    flex-direction: column;
+    width: min(460px, 100%);
+    max-height: calc(100vh - 32px);
+    max-height: calc(100dvh - 32px);
+    border: 1px solid var(--np-border);
+    border-radius: 8px;
+    background: var(--np-surface);
+    box-shadow: var(--np-dialog-shadow);
+    outline: none;
+}
+
+.np-app ::deep .np-dialog.np-dialog-small {
+    width: min(380px, 100%);
+}
+
+.np-app ::deep .np-dialog.np-dialog-settings {
+    width: min(640px, 100%);
+}
+
+.np-app ::deep .np-dialog-title {
+    margin: 0;
+    padding: 20px 24px 8px;
+    font-size: 18px;
+    font-weight: 600;
+}
+
+.np-app ::deep .np-dialog-body {
+    padding: 4px 24px 20px;
+    overflow: auto;
+}
+
+.np-app ::deep .np-dialog-text {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.np-app ::deep .np-dialog > .np-dialog-buttons {
+    margin: 0;
+    padding: 20px 24px;
+    border-top: 1px solid var(--np-border);
+    background: var(--np-strip);
+    border-radius: 0 0 8px 8px;
+}
+
+.np-app ::deep .np-dialog-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 20px;
+}
+
+.np-app ::deep .np-form {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.np-app ::deep .np-field-label {
+    font-weight: 600;
+}
+
+.np-app ::deep .np-field-help {
+    margin: 0;
+    color: var(--np-text-secondary);
+    font-size: 12px;
+}
+
+.np-app ::deep .np-field-help.np-error,
+.np-app ::deep .np-warning-text {
+    color: var(--np-error-text);
+}
+
+/* ---- Settings ----------------------------------------------------------------------- */
+
+.np-app ::deep .np-settings section {
+    padding: 4px 0 16px;
+    border-bottom: 1px solid var(--np-border);
+}
+
+.np-app ::deep .np-settings section:last-child {
+    border-bottom: 0;
+}
+
+.np-app ::deep .np-settings h3 {
+    margin: 12px 0 8px;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.np-app ::deep .np-setting {
+    margin: 0 0 8px;
+    padding: 0;
+    border: 0;
+}
+
+.np-app ::deep .np-setting legend {
+    margin-bottom: 4px;
+    font-size: 13px;
+    color: var(--np-text-secondary);
+}
+
+.np-app ::deep .np-radio-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 20px;
+}
+
+.np-app ::deep .np-radio,
+.np-app ::deep .np-toggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 32px;
+}
+
+.np-app ::deep .np-toggle.np-small {
+    min-height: 24px;
+    font-size: 12px;
+}
+
+.np-app ::deep .np-radio input,
+.np-app ::deep .np-toggle input {
+    width: 16px;
+    height: 16px;
+    accent-color: var(--np-accent);
+}
+
+.np-app ::deep .np-setting-grid {
+    display: grid;
+    grid-template-columns: minmax(120px, auto) 1fr;
+    align-items: center;
+    gap: 8px 16px;
+    margin: 4px 0 8px;
+}
+
+.np-app ::deep .np-font-preview {
+    padding: 12px;
+    border: 1px solid var(--np-border);
+    border-radius: 4px;
+    background: var(--np-editor-bg);
+    color: var(--np-editor-fg);
+    overflow-wrap: anywhere;
+}
+
+.np-app ::deep .np-setting-note {
+    margin: 4px 0 8px;
+    color: var(--np-text-secondary);
+    font-size: 13px;
+}
+
+.np-app ::deep .np-button-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.np-app ::deep small {
+    color: var(--np-text-secondary);
+}
+
+/* ---- Small screens ------------------------------------------------------------------ */
+
+@media (max-width: 600px) {
+    .np-title-doc {
+        display: none;
+    }
+
+    .np-app ::deep .np-tab {
+        min-width: 72px;
+        max-width: 160px;
+    }
+
+    .np-app ::deep .np-menubar-item {
+        padding: 0 8px;
+    }
+
+    .np-app ::deep .np-status-zoom,
+    .np-app ::deep .np-status-count {
+        display: none;
+    }
+
+    .np-app ::deep .np-find {
+        right: 8px;
+        width: calc(100% - 16px);
+    }
+
+    .np-app ::deep .np-replace-row {
+        flex-wrap: wrap;
+        padding-left: 0;
+    }
+
+    .np-app ::deep .np-setting-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (pointer: coarse) {
+    .np-app ::deep .np-tab-close {
+        opacity: 1;
+    }
+
+    .np-app ::deep .np-menu-item {
+        min-height: 40px;
+    }
+}
+
+@media (forced-colors: active) {
+    .np-app ::deep .np-tab.np-active {
+        border: 1px solid CanvasText;
+    }
+
+    .np-app ::deep .np-mirror mark {
+        background: Highlight;
+        forced-color-adjust: none;
+    }
+}

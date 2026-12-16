@@ -89,6 +89,8 @@ export interface AppState {
   pageSize: number;
   page: number;
   safeExport: boolean;
+  /** Show the record (card) panel beside the data grid. */
+  recordView: boolean;
   dialog: DialogId;
   busy: { label: string; cancel?: () => void } | null;
   lastOperation: { label: string; ms: number } | null;
@@ -139,6 +141,7 @@ export const store = createStore<AppState>({
   pageSize: loadPreference('pageSize', 0),
   page: 0,
   safeExport: loadPreference('safeExport', true),
+  recordView: loadPreference('recordView', false),
   dialog: null,
   busy: null,
   lastOperation: null,
@@ -550,6 +553,12 @@ export function setPageSize(pageSize: number) {
 export function setSafeExport(safeExport: boolean) {
   store.set({ safeExport });
   savePreference('safeExport', safeExport);
+}
+
+export function setRecordView(open?: boolean) {
+  const recordView = open ?? !store.get().recordView;
+  store.set({ recordView });
+  savePreference('recordView', recordView);
 }
 
 export function openDialog(dialog: DialogId) {

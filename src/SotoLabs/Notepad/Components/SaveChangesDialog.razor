@@ -1,0 +1,21 @@
+@* "Do you want to save changes to X?" — Save / Don't save / Cancel, like Windows Notepad. *@
+
+<ModalDialog Title="Notepad" OnCancel="() => Choose(SaveChoice.Cancel)" IsAlert="true" DescriptionId="np-save-changes-text">
+    <ChildContent>
+        <p id="np-save-changes-text" class="np-dialog-text">Do you want to save changes to <strong>@DocumentName</strong>?</p>
+    </ChildContent>
+    <Buttons>
+        <button type="button" class="np-button np-primary" data-autofocus="true" @onclick="() => Choose(SaveChoice.Save)">Save</button>
+        <button type="button" class="np-button" @onclick="() => Choose(SaveChoice.DontSave)">Don't save</button>
+        <button type="button" class="np-button" @onclick="() => Choose(SaveChoice.Cancel)">Cancel</button>
+    </Buttons>
+</ModalDialog>
+
+@code {
+    public enum SaveChoice { Save, DontSave, Cancel }
+
+    [Parameter, EditorRequired] public string DocumentName { get; set; } = "";
+    [Parameter] public EventCallback<SaveChoice> OnChoice { get; set; }
+
+    private Task Choose(SaveChoice choice) => OnChoice.InvokeAsync(choice);
+}

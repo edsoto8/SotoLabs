@@ -1,0 +1,25 @@
+@* General-purpose question / warning dialog. Messages are rendered as text, never as HTML. *@
+
+<ModalDialog Title="@Request.Title" OnCancel="() => Choose(DialogRequest.Cancel)" IsAlert="Request.IsAlert"
+             DescriptionId="@MessageId" CssClass="np-dialog-message">
+    <ChildContent>
+        <p id="@MessageId" class="np-dialog-text">@Request.Message</p>
+    </ChildContent>
+    <Buttons>
+        @foreach (var button in Request.Buttons)
+        {
+            <button type="button" class="np-button @(button.IsPrimary ? "np-primary" : "")"
+                    data-autofocus="@(button.IsPrimary ? "true" : null)"
+                    @onclick="() => Choose(button.Id)">@button.Label</button>
+        }
+    </Buttons>
+</ModalDialog>
+
+@code {
+    private static int nextId;
+    private readonly string MessageId = $"np-message-{Interlocked.Increment(ref nextId)}";
+
+    [Parameter, EditorRequired] public DialogRequest Request { get; set; } = default!;
+
+    private void Choose(string id) => Request.Completion.TrySetResult(id);
+}

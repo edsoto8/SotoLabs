@@ -7,6 +7,10 @@ A simple [Blazor WebAssembly](https://learn.microsoft.com/aspnet/core/blazor/) a
 
 - **Home** – landing page
 - **Calculator** (`/calculator`) – basic calculator with `+ − × ÷`, `%`, `±`, backspace and keyboard support
+- **Notepad** (`/notepad`) – a plain-text editor modelled on Windows 11 Notepad. It has tabs; it opens
+  and saves files on your device (UTF-8, UTF-16 and ANSI; CRLF, LF and CR); and it has find and replace,
+  undo, zoom, light and dark themes, and session recovery. Nothing is uploaded.
+  See [docs/notepad](docs/notepad/README.md).
 - **Rocket Hop** (`/rocket-hop`) – one-button arcade game: fire the thrusters (tap, click or Space) to steer a rocket through gaps in the barriers. Your best score is saved in the browser.
 - **Projects** (`/projects`) – a private, local-first project board: workspaces, boards, lists and cards
   with drag and drop, checklists, attachments, labels, due dates, filters, search, table / calendar /
@@ -30,23 +34,26 @@ development server.
 ## Tests
 
 ```bash
-dotnet test SotoLabs.slnx                 # Projects: xUnit core tests and bUnit component tests
-cd tests/SotoLabs.Projects.E2E && npm ci && npm run publish-site && npm test   # Playwright end-to-end
+dotnet test SotoLabs.slnx        # unit and component tests (xUnit + bUnit) for Notepad and Projects
+scripts/e2e.sh                   # publishes Release and runs the Notepad browser tests (Playwright, Chromium)
+cd tests/SotoLabs.Projects.E2E && npm ci && npm run publish-site && npm test   # Projects browser tests
 ```
 
-See [docs/projects/DEPLOYMENT.md](docs/projects/DEPLOYMENT.md) for details.
+The Notepad browser tests need Node.js 20+ and Playwright: run `npm install --prefix tests/e2e`, then
+`npx --prefix tests/e2e playwright install chromium`. See
+[docs/projects/DEPLOYMENT.md](docs/projects/DEPLOYMENT.md) for the Projects tests.
 
 ## Deploy to GitHub Pages
 
 The workflow in `.github/workflows/deploy-pages.yml` publishes the app on every push to `main`
 (or when run manually from the Actions tab). It:
 
+- runs the .NET unit tests first; a failing test stops the deployment,
+- builds the CSV Explorer front end (`npm ci`, `npm test`, `npm run build`) before publishing, so the
+  site always ships a fresh build,
 - sets `<base href>` to `/<repo-name>/` so the app works as a project site,
 - copies `index.html` to `404.html` so deep links like `/calculator` work on refresh,
 - adds `.nojekyll` so GitHub Pages serves the `_framework` folder.
-- builds the CSV Explorer front end (`npm ci`, `npm test`, `npm run build`) before publishing, so the
-  site always ships a fresh build,
-- runs the .NET tests (`dotnet test SotoLabs.slnx -c Release`); a failing test stops the deploy.
 
 One-time setup: in the repository go to **Settings → Pages** and set **Source** to **GitHub Actions**.
 The site will then be at `https://<user>.github.io/<repo-name>/`.

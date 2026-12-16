@@ -1,0 +1,12 @@
+@* Host for the editing surface. Its children (one textarea per document) are created and
+   owned by js/notepad/editor.js; Blazor never renders into this element, so re-rendering the
+   page cannot reset text, caret, selection, scroll position or undo history. *@
+
+<div class="np-editor-host" id="np-editor-panel" role="tabpanel" aria-labelledby="@(ActiveId is null ? null : $"np-tab-{ActiveId}")"
+     @ref="Host"></div>
+
+@code {
+    public ElementReference Host;
+
+    [Parameter] public string? ActiveId { get; set; }
+}

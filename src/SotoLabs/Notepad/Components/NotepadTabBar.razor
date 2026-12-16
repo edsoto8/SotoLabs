@@ -1,0 +1,72 @@
+@* Horizontal, scrollable document tabs (role="tablist") with a new-tab button. *@
+
+<div class="np-tabbar">
+    <div class="np-tablist" role="tablist" aria-label="Open documents" @ref="ListElement">
+        @foreach (var doc in Documents)
+        {
+            <NotepadTab @key="doc.Id" Document="doc" IsActive="doc.Id == ActiveId"
+                        OnActivate="OnActivate" OnClose="OnClose" OnRename="OnRename"
+                        OnContextMenu="OnContextMenu" OnKey="OnTabKey" />
+        }
+    </div>
+    <button type="button" class="np-icon-button np-new-tab" title="New tab" aria-label="New tab" @onclick="OnNewTab">
+        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 2.5v11M2.5 8h11" stroke="currentColor" stroke-width="1.4"/></svg>
+    </button>
+</div>
+
+@code {
+    public ElementReference ListElement;
+
+    [Parameter, EditorRequired] public IReadOnlyList<NotepadDocument> Documents { get; set; } = [];
+    [Parameter] public string? ActiveId { get; set; }
+    [Parameter] public EventCallback<string> OnActivate { get; set; }
+    [Parameter] public EventCallback<string> OnClose { get; set; }
+    [Parameter] public EventCallback<string> OnRename { get; set; }
+    [Parameter] public EventCallback OnNewTab { get; set; }
+    [Parameter] public EventCallback<(string Id, double X, double Y)> OnContextMenu { get; set; }
+
+    /// <summary>Keyboard reordering: Ctrl+Shift+Left/Right. (Id, new index)</summary>
+    [Parameter] public EventCallback<(string Id, int Index)> OnMove { get; set; }
+
+    [Parameter] public EventCallback<string> OnFocusTab { get; set; }
+
+    private async Task OnTabKey((string Id, KeyboardEventArgs Args) input)
+    {
+        var (id, e) = input;
+        var index = Documents.ToList().FindIndex(d => d.Id == id);
+        if (index < 0) return;
+        var count = Documents.Count;
+
+        if ((e.CtrlKey || e.MetaKey) && e.ShiftKey && e.Key is "ArrowLeft" or "ArrowRight")
+        {
+            await OnMove.InvokeAsync((id, e.Key == "ArrowLeft" ? index - 1 : index + 1));
+            return;
+        }
+
+        string? target = e.Key switch
+        {
+            "ArrowRight" => Documents[(index + 1) % count].Id,
+            "ArrowLeft" => Documents[(index - 1 + count) % count].Id,
+            "Home" => Documents[0].Id,
+            "End" => Documents[count - 1].Id,
+            _ => null,
+        };
+
+        if (target is not null)
+        {
+            await OnFocusTab.InvokeAsync(target);
+        }
+        else if (e.Key == "Delete")
+        {
+            await OnClose.InvokeAsync(id);
+        }
+        else if (e.Key == "F2")
+        {
+            await OnRename.InvokeAsync(id);
+        }
+        else if (e.Key == "ContextMenu" || (e.ShiftKey && e.Key == "F10"))
+        {
+            await OnContextMenu.InvokeAsync((id, 0, 0));
+        }
+    }
+}

@@ -57,6 +57,8 @@ const SHORTCUTS: [string, string][] = [
   ['Shift + arrows / click', 'Extend the cell selection'],
   [`${modKey}+A, ${modKey}+C`, 'Select all cells, copy selection'],
   ['Shift+Space', 'Select / unselect the focused row'],
+  ['Enter / double-click a cell', 'Open the row in record view'],
+  ['↑ ↓, Page Up/Down (in record view)', 'Previous / next record'],
   ['Click / Shift+click header', 'Sort / add to multi-column sort'],
   ['Drag header, drag header edge', 'Move column, resize column'],
   ['?', 'Show these shortcuts'],

@@ -17,7 +17,7 @@ dotnet run --project src/SotoLabs
 ## Tests
 
 ```bash
-# core logic (xUnit) and components (bUnit)
+# core logic (xUnit) and components (bUnit), for all apps in the solution
 dotnet test SotoLabs.slnx
 
 # end-to-end (Playwright) against the published Release build, served like GitHub Pages
@@ -37,9 +37,9 @@ Pages: the site lives under `/SotoLabs/`, and unknown paths get `404.html`, whic
 
 `.github/workflows/deploy-pages.yml` runs on every push to `main`:
 
-1. builds the CSV Explorer front end,
-2. runs `dotnet test SotoLabs.slnx -c Release` (Projects unit and component tests; a failure stops the
-   deploy),
+1. runs `dotnet test SotoLabs.slnx -c Release` (the unit and component tests of every app, Projects
+   included; a failure stops the deploy),
+2. builds the CSV Explorer front end,
 3. publishes `src/SotoLabs`,
 4. sets `<base href>` to `/<repo-name>/`, copies `index.html` to `404.html`, adds `.nojekyll`,
 5. uploads and deploys the site.
