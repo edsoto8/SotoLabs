@@ -372,10 +372,19 @@ public sealed class ProjectStore
         Changed?.Invoke();
     }
 
+    /// <summary>Why the last Undo or Redo was refused, or null.</summary>
+    public string? HistoryBlockedReason { get; private set; }
+
     public bool Undo()
     {
+        HistoryBlockedReason = null;
         if (undo.Count == 0) return false;
         var step = undo[^1];
+        if (WouldOrphan(step.Changes, useAfter: false))
+        {
+            HistoryBlockedReason = $"Can't undo “{step.Label}”: something added later depends on it.";
+            return false;
+        }
         undo.RemoveAt(undo.Count - 1);
         for (var i = step.Changes.Count - 1; i >= 0; i--)
         {
@@ -392,8 +401,14 @@ public sealed class ProjectStore
 
     public bool Redo()
     {
+        HistoryBlockedReason = null;
         if (redo.Count == 0) return false;
         var step = redo[^1];
+        if (WouldOrphan(step.Changes, useAfter: true))
+        {
+            HistoryBlockedReason = $"Can't redo “{step.Label}”: something added later depends on it.";
+            return false;
+        }
         redo.RemoveAt(redo.Count - 1);
         foreach (var c in step.Changes)
         {
@@ -405,6 +420,30 @@ public sealed class ProjectStore
         Dirtied?.Invoke();
         Changed?.Invoke();
         return true;
+    }
+
+    /// <summary>
+    /// True when applying a step would delete a workspace, board or list that something outside the step still
+    /// belongs to. Steps assume nothing else changed in between, but automation and recurring cards can add
+    /// records without an undo step of their own (for example a recurring copy in a list the step created).
+    /// </summary>
+    private bool WouldOrphan(List<EntityChange> changes, bool useAfter)
+    {
+        var inStep = changes.Select(c => (c.Kind, c.Id)).ToHashSet();
+        foreach (var c in changes)
+        {
+            if ((useAfter ? c.After : c.Before) is not null || Find(c.Kind, c.Id) is null) continue;
+            var orphaned = c.Kind switch
+            {
+                EntityKind.Workspace => Boards.Values.Any(b => b.WorkspaceId == c.Id && !inStep.Contains((EntityKind.Board, b.Id))),
+                EntityKind.Board => Lists.Values.Any(l => l.BoardId == c.Id && !inStep.Contains((EntityKind.List, l.Id)))
+                                    || Cards.Values.Any(x => x.BoardId == c.Id && !inStep.Contains((EntityKind.Card, x.Id))),
+                EntityKind.List => Cards.Values.Any(x => x.ListId == c.Id && !inStep.Contains((EntityKind.Card, x.Id))),
+                _ => false,
+            };
+            if (orphaned) return true;
+        }
+        return false;
     }
 
     public void ClearHistory()

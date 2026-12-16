@@ -5,6 +5,7 @@
     <Project Path="src/SotoLabs.Projects.Core/SotoLabs.Projects.Core.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/SotoLabs.Projects.Components.Tests/SotoLabs.Projects.Components.Tests.csproj" />
     <Project Path="tests/SotoLabs.Projects.Tests/SotoLabs.Projects.Tests.csproj" />
   </Folder>
 </Solution>

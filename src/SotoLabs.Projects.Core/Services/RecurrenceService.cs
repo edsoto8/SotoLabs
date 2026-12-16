@@ -25,7 +25,11 @@ public static class RecurrenceService
             case RecurrenceFrequency.Weekly:
                 return from.AddDays(7 * interval);
             case RecurrenceFrequency.Monthly:
-                return from.AddMonths(interval);
+            {
+                var month = from.AddMonths(interval);
+                var day = Math.Clamp(rule.DayOfMonth ?? from.Day, 1, 31);
+                return new DateOnly(month.Year, month.Month, Math.Min(day, DateTime.DaysInMonth(month.Year, month.Month)));
+            }
             case RecurrenceFrequency.DaysOfWeek:
                 if (rule.DaysOfWeek.Count == 0) return from.AddDays(7);
                 for (var d = 1; d <= 7; d++)
@@ -82,6 +86,14 @@ public static class RecurrenceService
             foreach (var source in due)
             {
                 var rule = source.Recurrence!;
+                scope.Touch(source);
+                if (rule.NextOccurrence < today.AddYears(-1))
+                {
+                    // A date this old (for example from an imported file) is not a real backlog: start again from
+                    // tomorrow instead of creating a copy for some date long ago.
+                    rule.NextOccurrence = FirstOnOrAfter(rule, today.AddDays(1));
+                    continue;
+                }
                 // Advance past every missed occurrence, remembering the latest one that is due.
                 var occurrence = rule.NextOccurrence;
                 var next = Next(rule, occurrence);
@@ -91,7 +103,6 @@ public static class RecurrenceService
                     occurrence = next;
                     next = Next(rule, occurrence);
                 }
-                scope.Touch(source);
                 rule.NextOccurrence = next;
 
                 var id = OccurrenceId(source.Id, occurrence);

@@ -353,7 +353,7 @@
         if (importFiles == 0 || preview is null) return 0;
         try
         {
-            return await Js.Call<int>("restorePendingImportFiles", preview.FileIds);
+            return await Js.Call<int>("restorePendingImportFiles", preview.FileIds, AttachmentRules.MaxRestoreBytes, AttachmentRules.AllowedExtensions);
         }
         catch (JSException ex)
         {

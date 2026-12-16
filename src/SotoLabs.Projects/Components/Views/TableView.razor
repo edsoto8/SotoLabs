@@ -172,10 +172,10 @@
                                         case CustomFieldType.Url:
                                             <div class="pm-tv-url">
                                                 <input type="url" class="pm-input" value="@value" placeholder="https://" @onchange="e => SetUrl(card, field, e.Value?.ToString())" aria-label="@label" />
-                                                @if (value is not null && Links.IsSafe(value))
+                                                @if (Links.SafeHref(value) is { } href)
                                                 {
-                                                    <a class="pm-btn pm-btn-subtle pm-btn-sm pm-icon-btn" href="@value" target="_blank" rel="noopener noreferrer nofollow"
-                                                       title="Open link" aria-label="@($"Open link: {Links.Describe(value)}")"><Icon Name="link" Size="14" /></a>
+                                                    <a class="pm-btn pm-btn-subtle pm-btn-sm pm-icon-btn" href="@href" target="_blank" rel="noopener noreferrer nofollow"
+                                                       title="Open link" aria-label="@($"Open link: {Links.Describe(href)}")"><Icon Name="link" Size="14" /></a>
                                                 }
                                             </div>
                                             break;

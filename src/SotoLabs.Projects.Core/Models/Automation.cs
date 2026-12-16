@@ -63,6 +63,11 @@ public sealed class RecurrenceRule
     public List<DayOfWeek> DaysOfWeek { get; set; } = [];
     /// <summary>The next occurrence that has not been generated yet.</summary>
     public DateOnly NextOccurrence { get; set; }
+    /// <summary>
+    /// For monthly rules: the day of the month to repeat on (1–31; shorter months use their last day), so a rule
+    /// for the 31st does not drift to the 28th after February. Null means the day of the previous occurrence.
+    /// </summary>
+    public int? DayOfMonth { get; set; }
     /// <summary>List that new copies go into. Null means the source card's current list.</summary>
     public string? TargetListId { get; set; }
 }

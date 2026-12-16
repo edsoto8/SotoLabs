@@ -278,8 +278,21 @@ public sealed class CardService(ProjectStore store)
         store.Mutate("Change recurrence", scope =>
         {
             scope.Touch(card);
+            if (rule is not null) rule.DayOfMonth = MonthlyAnchor(rule);
             card.Recurrence = rule;
         });
+
+    /// <summary>
+    /// The day a monthly rule repeats on. It keeps an existing anchor while the next date still matches it (the
+    /// 31st shown as Feb 28 stays the 31st) and otherwise takes the day of the chosen next date.
+    /// </summary>
+    private static int? MonthlyAnchor(RecurrenceRule rule)
+    {
+        if (rule.Frequency != RecurrenceFrequency.Monthly) return null;
+        var next = rule.NextOccurrence;
+        if (rule.DayOfMonth is { } day and >= 1 and <= 31 && Math.Min(day, DateTime.DaysInMonth(next.Year, next.Month)) == next.Day) return day;
+        return next.Day;
+    }
 
     private static string Shorten(string text) => text.Length <= 120 ? text : text[..120] + "…";
 }

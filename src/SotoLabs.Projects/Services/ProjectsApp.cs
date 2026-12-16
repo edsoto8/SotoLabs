@@ -41,7 +41,7 @@ public sealed class ProjectsApp(ProjectStore store, PersistenceService persisten
         try
         {
             PersistenceGranted = await js.RequestPersistence();
-            await persistence.CollectGarbageFilesAsync();
+            await persistence.CollectGarbageFilesAsync(TimeSpan.FromDays(7));
         }
         catch (Microsoft.JSInterop.JSException)
         {
@@ -73,12 +73,14 @@ public sealed class ProjectsApp(ProjectStore store, PersistenceService persisten
     {
         var label = store.UndoLabel;
         if (store.Undo()) ui.ShowToast($"Undid: {label}", ToastKind.Info, "Redo", () => { Redo(); return Task.CompletedTask; });
+        else if (store.HistoryBlockedReason is { } reason) ui.ShowToast(reason, ToastKind.Error);
     }
 
     public void Redo()
     {
         var label = store.RedoLabel;
         if (store.Redo()) ui.ShowToast($"Redid: {label}", ToastKind.Info);
+        else if (store.HistoryBlockedReason is { } reason) ui.ShowToast(reason, ToastKind.Error);
     }
 
     /// <summary>Shows a toast with an Undo button for the operation that just happened.</summary>

@@ -231,9 +231,19 @@ internal static class Sanitizer
         c.CustomFieldValues = [];
         foreach (var (key, value) in values)
         {
-            if (key is null || value is null || board.FindField(key) is null)
+            if (key is null || value is null || board.FindField(key) is not { } field)
             {
                 sink.Note("Removed custom field values for unknown fields");
+                continue;
+            }
+            if (field.Type == CustomFieldType.Url)
+            {
+                if (value.Length > ImportLimits.Url || !Links.TryNormalize(value, out var url))
+                {
+                    sink.Note("Removed link fields that are not http or https addresses");
+                    continue;
+                }
+                c.CustomFieldValues[key] = url;
                 continue;
             }
             c.CustomFieldValues[key] = Text(value, ImportLimits.FieldValue);
@@ -313,6 +323,7 @@ internal static class Sanitizer
             else
             {
                 rule.Interval = Math.Clamp(rule.Interval, 1, 365);
+                rule.DayOfMonth = rule.DayOfMonth is >= 1 and <= 31 ? rule.DayOfMonth : null;
                 rule.DaysOfWeek = (rule.DaysOfWeek ?? []).Where(d => Enum.IsDefined(d)).Distinct().ToList();
                 if (!isList(rule.TargetListId)) rule.TargetListId = null;
             }

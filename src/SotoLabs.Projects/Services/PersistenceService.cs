@@ -110,7 +110,7 @@ public sealed class PersistenceService : IAsyncDisposable
         catch (OperationCanceledException)
         {
         }
-        catch (JSException ex)
+        catch (Exception ex) when (ex is JSException or JsonException or InvalidOperationException)
         {
             LastError = ex.Message;
             SetState(SaveState.Failed);
@@ -162,8 +162,18 @@ public sealed class PersistenceService : IAsyncDisposable
                 {
                     // Another tab saved while we had unsaved changes: pick up its changes now that ours are stored.
                     reloadAfterSave = false;
-                    ApplyLoaded(Parse(await js.LoadAll()));
-                    reloaded = true;
+                    var loaded = Parse(await js.LoadAll());
+                    if (store.HasPendingChanges)
+                    {
+                        // The user changed something while we were reading: keep it, save it, and reload after that.
+                        reloadAfterSave = true;
+                        more = true;
+                    }
+                    else
+                    {
+                        ApplyLoaded(loaded);
+                        reloaded = true;
+                    }
                 }
                 SetState(more ? SaveState.Pending : SaveState.Saved);
                 if (!more) await js.Call("setUnsaved", false);
@@ -232,6 +242,12 @@ public sealed class PersistenceService : IAsyncDisposable
                     return;
                 }
                 var loaded = Parse(await js.LoadAll());
+                if (store.HasPendingChanges)
+                {
+                    // Changed while we were reading: applying the load now would throw that change away.
+                    reloadAfterSave = true;
+                    return;
+                }
                 ApplyLoaded(loaded);
                 SetState(SaveState.Saved);
             }
@@ -296,7 +312,12 @@ public sealed class PersistenceService : IAsyncDisposable
     }
 
     /// <summary>Deletes stored files no card or board refers to. Run at startup, when undo history is empty.</summary>
-    public async Task<int> CollectGarbageFilesAsync()
+    /// <summary>
+    /// Deletes stored files that no card or board refers to. Another open tab may still need a file this tab
+    /// does not know about (its undo history, or changes it has not saved yet), so the automatic clean-up at
+    /// start-up passes <paramref name="minAge"/> and only removes files that were added long ago.
+    /// </summary>
+    public async Task<int> CollectGarbageFilesAsync(TimeSpan? minAge = null)
     {
         var referenced = new HashSet<string>();
         foreach (var card in store.Cards.Values)
@@ -310,7 +331,7 @@ public sealed class PersistenceService : IAsyncDisposable
         {
             if (board.BackgroundImageFileId is { } id) referenced.Add(id);
         }
-        var stored = await js.Call<string[]>("fileIds");
+        var stored = await js.Call<string[]>("fileIds", minAge is { } age ? age.TotalMilliseconds : 0);
         var orphans = stored.Where(id => !referenced.Contains(id)).ToArray();
         if (orphans.Length > 0) await js.Call("deleteFiles", (object)orphans);
         return orphans.Length;

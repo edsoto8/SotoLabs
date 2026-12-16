@@ -136,7 +136,7 @@
                                             case CustomFieldType.Url:
                                                 <div class="pm-row" style="flex-wrap: nowrap; gap: 4px">
                                                     <input id="@inputId" type="url" class="pm-input" value="@value" placeholder="https://" @onchange="e => SetUrl(field, e.Value?.ToString())" />
-                                                    @if (value is not null && Links.IsSafe(value)) { <a class="pm-btn pm-btn-sm pm-icon-btn" href="@value" target="_blank" rel="noopener noreferrer nofollow" title="Open link" aria-label="Open link"><Icon Name="link" Size="14" /></a> }
+                                                    @if (Links.SafeHref(value) is { } href) { <a class="pm-btn pm-btn-sm pm-icon-btn" href="@href" target="_blank" rel="noopener noreferrer nofollow" title="Open link" aria-label="Open link"><Icon Name="link" Size="14" /></a> }
                                                 </div>
                                                 break;
                                             default:
@@ -168,7 +168,7 @@
                                         var kind = Links.Classify(attachment.Url ?? "");
                                         <div class="pm-attachment-thumb">@(kind == LinkKind.Web ? "link" : "GitHub")</div>
                                         <div class="pm-attachment-info">
-                                            <a class="pm-attachment-name" href="@(Links.IsSafe(attachment.Url) ? attachment.Url : null)" target="_blank" rel="noopener noreferrer nofollow">@attachment.Name</a>
+                                            <a class="pm-attachment-name" href="@Links.SafeHref(attachment.Url)" target="_blank" rel="noopener noreferrer nofollow">@attachment.Name</a>
                                             <span class="pm-small pm-muted">@KindText(kind) · @attachment.Url · added @attachment.AddedAt.ToLocalTime().ToString("MMM d, yyyy", CultureInfo.InvariantCulture)</span>
                                         </div>
                                     }
@@ -313,13 +313,7 @@
 }
 
 @code {
-    private static readonly string[] AllowedExtensions =
-    [
-        "png", "jpg", "jpeg", "gif", "webp", "bmp", "svg",
-        "txt", "md", "csv", "tsv", "json", "log", "xml", "yml", "yaml",
-        "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp", "rtf",
-        "zip", "7z", "gz", "tar",
-    ];
+    private static readonly string[] AllowedExtensions = AttachmentRules.AllowedExtensions;
     private static readonly string[] TextExtensions = ["txt", "md", "csv", "tsv", "json", "log", "xml", "yml", "yaml"];
 
     private TaskCard? card;
@@ -697,7 +691,7 @@
     {
         var today = DateOnly.FromDateTime(Store.Clock.Now.DateTime);
         recurrenceDraft = card!.Recurrence is { } r
-            ? new RecurrenceRule { Enabled = r.Enabled, Frequency = r.Frequency, Interval = r.Interval, DaysOfWeek = [.. r.DaysOfWeek], NextOccurrence = r.NextOccurrence, TargetListId = r.TargetListId }
+            ? new RecurrenceRule { Enabled = r.Enabled, Frequency = r.Frequency, Interval = r.Interval, DaysOfWeek = [.. r.DaysOfWeek], NextOccurrence = r.NextOccurrence, DayOfMonth = r.DayOfMonth, TargetListId = r.TargetListId }
             : new RecurrenceRule { Enabled = true, Frequency = RecurrenceFrequency.Weekly, NextOccurrence = card.DueDate is { } d && d > today ? d : today.AddDays(1) };
     }
 

@@ -116,7 +116,8 @@ export async function writeBatch(payloadJson) {
                 for (const op of ops) {
                     const store = tx.objectStore(op.store);
                     if (op.kind === 'put') {
-                        const rev = (op.rev || 0) + 1;
+                        // Never go back: a forced write past a conflict must still out-rank every revision another tab holds.
+                        const rev = Math.max(op.rev || 0, op.storedRev || 0) + 1;
                         store.put({ id: op.id, rev, data: op.data });
                         newRevs[op.store + '/' + op.id] = rev;
                     } else {
@@ -148,6 +149,7 @@ export async function writeBatch(payloadJson) {
             request.onsuccess = () => {
                 const stored = request.result;
                 const storedRev = stored ? (stored.rev || 0) : 0;
+                op.storedRev = storedRev;
                 if (storedRev !== (op.rev || 0)) conflicts.push(op.store + '/' + op.id);
                 if (--pending === 0) apply();
             };
@@ -249,11 +251,44 @@ export async function downloadStoredFile(id, name) {
     return true;
 }
 
-/** An object URL for previewing an image. Only raster/SVG images are previewed, and only inside <img>. */
+const RASTER_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/bmp'];
+
+/**
+ * An object URL for previewing an image. Raster images get a URL with their own (allow-listed) type.
+ * SVG can contain script, which would run in this origin if its blob URL were opened as a page (for example
+ * with "Open image in new tab"), so an SVG is drawn onto a canvas and previewed as a PNG instead.
+ */
 export async function imageUrl(id) {
     const record = await getFile(id);
-    if (!record || !/^image\//.test(record.type)) return null;
-    return URL.createObjectURL(record.blob);
+    if (!record) return null;
+    const type = (record.type || '').toLowerCase();
+    if (RASTER_TYPES.includes(type)) return URL.createObjectURL(new Blob([record.blob], { type }));
+    if (type === 'image/svg+xml' || /\.svg$/i.test(record.name || '')) return await svgToPngUrl(record.blob);
+    return null;
+}
+
+async function svgToPngUrl(blob) {
+    const svgUrl = URL.createObjectURL(new Blob([blob], { type: 'image/svg+xml' }));
+    try {
+        // An SVG loaded through <img> never runs scripts or loads external resources.
+        const img = new Image();
+        img.decoding = 'async';
+        img.src = svgUrl;
+        await img.decode();
+        const max = 2048;
+        let w = img.naturalWidth || 512, h = img.naturalHeight || 512;
+        const scale = Math.min(1, max / Math.max(w, h));
+        w = Math.max(1, Math.round(w * scale)); h = Math.max(1, Math.round(h * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w; canvas.height = h;
+        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+        const png = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+        return png ? URL.createObjectURL(png) : null;
+    } catch {
+        return null;
+    } finally {
+        URL.revokeObjectURL(svgUrl);
+    }
 }
 
 export function revokeUrl(url) { if (url) URL.revokeObjectURL(url); }
@@ -265,9 +300,25 @@ export async function readStoredText(id, maxChars) {
     return text.slice(0, maxChars);
 }
 
-export async function fileIds() {
+/** Ids of stored files; with minAgeMs, only files added at least that long ago (or with no known time). */
+export async function fileIds(minAgeMs) {
     const db = await openDb();
-    return requestToPromise(db.transaction('files').objectStore('files').getAllKeys());
+    const store = db.transaction('files').objectStore('files');
+    if (!minAgeMs) return requestToPromise(store.getAllKeys());
+    const cutoff = Date.now() - minAgeMs;
+    const ids = [];
+    await new Promise((resolve, reject) => {
+        const request = store.openCursor();
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+            const cursor = request.result;
+            if (!cursor) { resolve(); return; }
+            const added = Date.parse(cursor.value.addedAt || '');
+            if (Number.isNaN(added) || added <= cutoff) ids.push(cursor.key);
+            cursor.continue();
+        };
+    });
+    return ids;
 }
 
 export async function deleteFiles(ids) {
@@ -340,20 +391,30 @@ export async function readInputText(input) {
     return JSON.stringify({ name: file.name, size: file.size, text });
 }
 
-/** Restores files embedded in a backup (skips ids that already exist). Returns the number restored. */
-export async function restoreBackupFiles(json) {
+/**
+ * Restores files embedded in a backup (skips ids that already exist). Each file must have an allowed
+ * extension, valid base64 and be at most maxBytes; others are skipped. Returns the number restored.
+ */
+export async function restoreBackupFiles(json, maxBytes, allowedExtensions) {
     let data;
     try { data = JSON.parse(json); } catch { return 0; }
     if (!data || !Array.isArray(data.files)) return 0;
+    const allowed = new Set((allowedExtensions || []).map((e) => String(e).toLowerCase()));
     const db = await openDb();
     let restored = 0;
     for (const f of data.files) {
-        if (!f || typeof f.id !== 'string' || typeof f.base64 !== 'string') continue;
-        const existing = await getFile(f.id);
-        if (existing) continue;
-        const bytes = Uint8Array.from(atob(f.base64), (c) => c.charCodeAt(0));
+        if (!f || typeof f.id !== 'string' || f.id.length > 256 || typeof f.base64 !== 'string') continue;
+        const name = String(f.name || 'file').slice(0, 500);
+        const ext = (name.split('.').pop() || '').toLowerCase();
+        if (!allowed.has(ext)) continue;
+        if (f.base64.length * 3 / 4 > maxBytes + 3) continue;
+        let bytes;
+        try { bytes = Uint8Array.from(atob(f.base64), (c) => c.charCodeAt(0)); } catch { continue; }
+        if (bytes.length > maxBytes) continue;
+        if (await getFile(f.id)) continue;
+        const type = typeof f.type === 'string' && /^[\w.+-]+\/[\w.+-]+$/.test(f.type) ? f.type.toLowerCase() : 'application/octet-stream';
         const tx = db.transaction('files', 'readwrite');
-        tx.objectStore('files').put({ id: f.id, name: String(f.name || 'file'), type: String(f.type || 'application/octet-stream'), size: bytes.length, addedAt: f.addedAt || new Date().toISOString(), blob: new Blob([bytes], { type: String(f.type || 'application/octet-stream') }) });
+        tx.objectStore('files').put({ id: f.id, name, type, size: bytes.length, addedAt: typeof f.addedAt === 'string' ? f.addedAt : new Date().toISOString(), blob: new Blob([bytes], { type }) });
         await new Promise((resolve, reject) => { tx.oncomplete = resolve; tx.onabort = () => reject(tx.error); tx.onerror = () => reject(tx.error); });
         restored++;
     }
@@ -402,11 +463,11 @@ export async function readImportFile(input) {
 }
 
 /** Writes the embedded files of the last read import file (only ids in allowedIds; existing ids are kept). */
-export async function restorePendingImportFiles(allowedIds) {
+export async function restorePendingImportFiles(allowedIds, maxBytes, allowedExtensions) {
     const allowed = new Set(allowedIds || []);
     const files = pendingImportFiles.filter((f) => f && allowed.has(f.id));
     pendingImportFiles = [];
-    return restoreBackupFiles(JSON.stringify({ files }));
+    return restoreBackupFiles(JSON.stringify({ files }), maxBytes, allowedExtensions);
 }
 
 export function clearPendingImport() { pendingImportFiles = []; }

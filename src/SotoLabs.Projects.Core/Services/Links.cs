@@ -19,7 +19,13 @@ public static partial class Links
         url = "";
         if (string.IsNullOrWhiteSpace(input)) return false;
         var text = input.Trim();
-        if (!text.Contains("://", StringComparison.Ordinal) && text.Contains('.', StringComparison.Ordinal) && !text.Contains(' ', StringComparison.Ordinal))
+        // Add https:// only to text that has no scheme at all ("example.com/x", "example.com:8080"). Text that
+        // starts with a scheme such as "javascript:" is left alone, so it is rejected below instead of being
+        // turned into the user-info part of an https URL.
+        var colon = text.IndexOf(':', StringComparison.Ordinal);
+        var slash = text.IndexOf('/', StringComparison.Ordinal);
+        var hasScheme = colon > 0 && (slash < 0 || colon < slash) && !text[..colon].Contains('.', StringComparison.Ordinal);
+        if (!hasScheme && !text.Contains("://", StringComparison.Ordinal) && text.Contains('.', StringComparison.Ordinal) && !text.Contains(' ', StringComparison.Ordinal))
             text = "https://" + text;
         if (!Uri.TryCreate(text, UriKind.Absolute, out var uri)) return false;
         if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) return false;
@@ -29,6 +35,9 @@ public static partial class Links
     }
 
     public static bool IsSafe(string? url) => TryNormalize(url, out var normalized) && normalized.Length > 0;
+
+    /// <summary>The normalized http(s) URL to put in an href, or null when the text is not a safe link.</summary>
+    public static string? SafeHref(string? url) => TryNormalize(url, out var normalized) ? normalized : null;
 
     public static LinkKind Classify(string url)
     {

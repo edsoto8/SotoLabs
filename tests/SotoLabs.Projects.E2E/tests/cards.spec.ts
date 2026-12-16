@@ -134,6 +134,22 @@ test('attachments: upload, preview and download; unsafe types and oversized file
   await page.locator('#pm-link-url').isHidden();
 });
 
+test('an SVG attachment is previewed as a PNG, so its script can never run in the app', async ({ page }) => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'pm-'));
+  const svg = path.join(dir, 'logo.svg');
+  writeFileSync(svg, '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><script>window.parent.pwned = 1</script><rect width="40" height="20" fill="red"/></svg>');
+  await addCards(page, 'Review', 'Vector');
+  await card(page, 'Vector').click();
+  await page.locator('.pm-card-dialog input[type=file]').setInputFiles(svg);
+  const thumb = page.locator('.pm-attachment', { hasText: 'logo.svg' }).locator('img');
+  await expect(thumb).toBeVisible();
+  const src = await thumb.getAttribute('src');
+  expect(src).toMatch(/^blob:/);
+  const type = await page.evaluate(async (url) => (await (await fetch(url!)).blob()).type, src);
+  expect(type).toBe('image/png');
+  expect(await page.evaluate(() => (window as any).pwned)).toBeUndefined();
+});
+
 test('complete, archive, restore and delete a card with undo', async ({ page }) => {
   await addCards(page, 'Review', 'Lifecycle');
   const tile = card(page, 'Lifecycle');

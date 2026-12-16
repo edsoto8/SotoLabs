@@ -39,6 +39,10 @@ jobs:
           npm test
           npm run build
 
+      # Unit and component tests of the Projects app; a failure stops the deploy.
+      - name: Test
+        run: dotnet test SotoLabs.slnx -c Release
+
       - name: Publish
         run: dotnet publish src/SotoLabs/SotoLabs.csproj -c Release -o release
 
