@@ -69,6 +69,9 @@ public sealed class SearchRun
     public long? FinishedAt { get; set; }
     public CancellationTokenSource Cancellation { get; } = new();
 
+    /// <summary>Completes when the search has finished (any status).</summary>
+    public Task Completion { get; set; } = Task.CompletedTask;
+
     public event Action? Changed;
 
     public void NotifyChanged() => Changed?.Invoke();
