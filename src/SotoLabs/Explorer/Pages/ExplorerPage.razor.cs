@@ -1079,6 +1079,8 @@ public partial class ExplorerPage : IAsyncDisposable
             activeTab = 0;
             tabs[0].Panes[0].ViewMode = S.DefaultView;
             tabs[0].Panes[0].Sort = new SortSpec(SortColumn.Name, false, S.FoldersFirst);
+            // Mounts were restored before this tab existed, so list them now (the Locations view).
+            tabs[0].Panes[0].SetItems(LocationEntries(), showHidden: true);
         }
 
         ready = true;
