@@ -1,0 +1,156 @@
+@* Small monochrome 16px line icons (inline SVG, no icon font or external requests). *@
+<svg class="sx-icon @Class" viewBox="0 0 16 16" width="@Size" height="@Size" aria-hidden="true" focusable="false">
+    @switch (Name)
+    {
+        case "folder":
+            <path d="M1.5 4.5v8a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-6.5a1 1 0 0 0-1-1H7.6L6 3.5H2.5a1 1 0 0 0-1 1z" fill="var(--sx-folder)" stroke="var(--sx-folder-stroke)" />
+            break;
+        case "folder-open":
+            <path d="M1.5 4.5v8a1 1 0 0 0 1 1h10.2l1.8-6H4.2l-1.6 5M1.5 4.5a1 1 0 0 1 1-1H6l1.6 1.5h4.9a1 1 0 0 1 1 1v1" fill="var(--sx-folder)" stroke="var(--sx-folder-stroke)" />
+            break;
+        case "file":
+            <path d="M3.5 1.5h6l3 3v10h-9z M9.5 1.5v3h3" fill="none" stroke="currentColor" />
+            break;
+        case "doc":
+            <path d="M3.5 1.5h6l3 3v10h-9z M9.5 1.5v3h3 M5.5 7.5h5M5.5 9.5h5M5.5 11.5h3" fill="none" stroke="currentColor" />
+            break;
+        case "code":
+            <path d="M3.5 1.5h6l3 3v10h-9z M9.5 1.5v3h3" fill="none" stroke="currentColor" /><path d="M6.5 8l-1.5 1.5L6.5 11M9.5 8l1.5 1.5L9.5 11" fill="none" stroke="var(--sx-accent)" />
+            break;
+        case "table":
+            <path d="M2.5 2.5h11v11h-11z M2.5 6h11M2.5 9.5h11M6.5 2.5v11" fill="none" stroke="currentColor" />
+            break;
+        case "gear":
+            <circle cx="8" cy="8" r="2.2" fill="none" stroke="currentColor" /><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4" stroke="currentColor" />
+            break;
+        case "image":
+            <path d="M1.5 2.5h13v11h-13z" fill="none" stroke="currentColor" /><circle cx="5" cy="6" r="1.2" fill="currentColor" /><path d="M2 12l4-4 3 3 2-2 3 3" fill="none" stroke="currentColor" />
+            break;
+        case "pdf":
+            <path d="M3.5 1.5h6l3 3v10h-9z M9.5 1.5v3h3" fill="none" stroke="currentColor" /><path d="M5 11.5h6" stroke="#d13438" stroke-width="2" />
+            break;
+        case "audio":
+            <path d="M6 12V3.5l6-1.5V10.5" fill="none" stroke="currentColor" /><circle cx="4.5" cy="12" r="1.5" fill="currentColor" /><circle cx="10.5" cy="10.5" r="1.5" fill="currentColor" />
+            break;
+        case "video":
+            <path d="M1.5 3.5h9v9h-9z M10.5 6.5l4-2v7l-4-2" fill="none" stroke="currentColor" />
+            break;
+        case "archive":
+            <path d="M2.5 1.5h11v13h-11z M7.5 1.5v2h1v2h-1v2h1v2h-1" fill="none" stroke="currentColor" />
+            break;
+        case "binary":
+            <path d="M2.5 2.5h11v11h-11z M5 5.5v5M8 5.5v5M11 5.5v5" fill="none" stroke="currentColor" />
+            break;
+        case "drive":
+            <path d="M1.5 9.5l2-6h9l2 6v3h-13z M1.5 9.5h13" fill="none" stroke="currentColor" /><circle cx="12" cy="11" r=".8" fill="currentColor" />
+            break;
+        case "snapshot":
+            <path d="M1.5 4.5h3l1-1.5h5l1 1.5h3v8h-13z" fill="none" stroke="currentColor" /><circle cx="8" cy="8.5" r="2.5" fill="none" stroke="currentColor" />
+            break;
+        case "star":
+            <path d="M8 1.8l1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.6l-3.8 2 .7-4.3-3.1-3 4.3-.6z" fill="var(--sx-star)" stroke="var(--sx-star-stroke)" stroke-linejoin="round" />
+            break;
+        case "star-outline":
+            <path d="M8 1.8l1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.6l-3.8 2 .7-4.3-3.1-3 4.3-.6z" fill="none" stroke="currentColor" stroke-linejoin="round" />
+            break;
+        case "search":
+            <circle cx="6.5" cy="6.5" r="4.5" fill="none" stroke="currentColor" /><path d="M10 10l4.5 4.5" stroke="currentColor" stroke-width="1.5" />
+            break;
+        case "smart":
+            <circle cx="6.5" cy="6.5" r="4.5" fill="none" stroke="currentColor" /><path d="M10 10l4.5 4.5" stroke="currentColor" stroke-width="1.5" /><path d="M6.5 4v5M4 6.5h5" stroke="var(--sx-accent)" />
+            break;
+        case "clock":
+            <circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" /><path d="M8 4v4l3 2" fill="none" stroke="currentColor" />
+            break;
+        case "back":
+            <path d="M13 8H3M7.5 3.5L3 8l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.4" />
+            break;
+        case "forward":
+            <path d="M3 8h10M8.5 3.5L13 8l-4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.4" />
+            break;
+        case "up":
+            <path d="M8 13V3M3.5 7.5L8 3l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.4" />
+            break;
+        case "refresh":
+            <path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v3h-3" fill="none" stroke="currentColor" stroke-width="1.3" />
+            break;
+        case "plus":
+            <path d="M8 2.5v11M2.5 8h11" stroke="currentColor" stroke-width="1.4" />
+            break;
+        case "close":
+            <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.3" />
+            break;
+        case "chevron-right":
+            <path d="M6 3.5L10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.3" />
+            break;
+        case "chevron-down":
+            <path d="M3.5 6L8 10.5 12.5 6" fill="none" stroke="currentColor" stroke-width="1.3" />
+            break;
+        case "preview":
+            <path d="M1.5 2.5h13v11h-13z M9.5 2.5v11" fill="none" stroke="currentColor" />
+            break;
+        case "sidebar":
+            <path d="M1.5 2.5h13v11h-13z M5.5 2.5v11" fill="none" stroke="currentColor" />
+            break;
+        case "details":
+            <path d="M1.5 3.5h13M1.5 6.5h13M1.5 9.5h13M1.5 12.5h13" stroke="currentColor" />
+            break;
+        case "list":
+            <path d="M4.5 3.5h10M4.5 6.5h10M4.5 9.5h10M4.5 12.5h10" stroke="currentColor" /><path d="M1.5 3.5h1M1.5 6.5h1M1.5 9.5h1M1.5 12.5h1" stroke="currentColor" />
+            break;
+        case "grid":
+            <path d="M2 2h5v5H2zM9 2h5v5H9zM2 9h5v5H2zM9 9h5v5H9z" fill="none" stroke="currentColor" />
+            break;
+        case "columns":
+            <path d="M1.5 2.5h13v11h-13z M6 2.5v11M10.5 2.5v11" fill="none" stroke="currentColor" />
+            break;
+        case "dual":
+            <path d="M1.5 2.5h6v11h-6zM8.5 2.5h6v11h-6z" fill="none" stroke="currentColor" />
+            break;
+        case "command":
+            <path d="M2.5 3.5h11v9h-11z M5 6.5l2 1.5-2 1.5M8 10h3" fill="none" stroke="currentColor" />
+            break;
+        case "keyboard":
+            <path d="M1.5 4.5h13v7h-13z M4 7h1M7 7h1M10 7h1M5 9.5h6" fill="none" stroke="currentColor" />
+            break;
+        case "warning":
+            <path d="M8 1.8l6.5 12H1.5z M8 6v4M8 11.5v1" fill="none" stroke="currentColor" />
+            break;
+        case "info":
+            <circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" /><path d="M8 7v4.5M8 4.5v1" stroke="currentColor" stroke-width="1.3" />
+            break;
+        case "lock":
+            <path d="M3.5 7.5h9v6.5h-9z M5.5 7.5V5a2.5 2.5 0 0 1 5 0v2.5" fill="none" stroke="currentColor" />
+            break;
+        case "chart":
+            <path d="M2 13.5h12M4 11.5V8M7 11.5V4M10 11.5V6.5M13 11.5V9" stroke="currentColor" stroke-width="1.5" />
+            break;
+        case "copy":
+            <path d="M5.5 5.5h8v8h-8z M10.5 5.5v-3h-8v8h3" fill="none" stroke="currentColor" />
+            break;
+        case "download":
+            <path d="M8 2v8.5M4.5 7L8 10.5 11.5 7M2.5 13.5h11" fill="none" stroke="currentColor" stroke-width="1.3" />
+            break;
+        case "fullscreen":
+            <path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.3" />
+            break;
+        case "project":
+            <path d="M8 1.5l6 3.2v6.6l-6 3.2-6-3.2V4.7z M2 4.7l6 3.2 6-3.2M8 7.9v6.6" fill="none" stroke="currentColor" />
+            break;
+        case "check":
+            <path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="1.5" />
+            break;
+        case "menu":
+            <path d="M2.5 4h11M2.5 8h11M2.5 12h11" stroke="currentColor" stroke-width="1.3" />
+            break;
+        default:
+            <path d="M3.5 1.5h6l3 3v10h-9z" fill="none" stroke="currentColor" />
+            break;
+    }
+</svg>
+
+@code {
+    [Parameter, EditorRequired] public string Name { get; set; } = "file";
+    [Parameter] public int Size { get; set; } = 16;
+    [Parameter] public string? Class { get; set; }
+}
