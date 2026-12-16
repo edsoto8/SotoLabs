@@ -1,6 +1,6 @@
 # Progress log
 
-Status: **all milestones complete.** 154 unit tests and 22 end-to-end tests pass, the TypeScript
+Status: **all milestones complete.** 154 unit tests and 24 end-to-end tests pass, the TypeScript
 check and build are clean, the .NET build has 0 warnings, and `npm audit` reports 0
 vulnerabilities.
 
@@ -98,3 +98,17 @@ vulnerabilities.
   - `README.md` (features, development, privacy, limitations).
   - `docs/ARCHITECTURE.md`, `docs/BENCHMARKS.md`, and this file.
   - The SotoLabs root README and home-page catalog.
+
+## Follow-up: record view
+
+- A **Record view** toggle in the explorer bar shows rows as cards in a panel beside the grid:
+  - Each card lists the row's fields.
+  - Cards are virtualised and all the same height, so scrolling stays smooth at any size.
+  - Very long views are split into 2,000-record segments to stay under browser height limits.
+- The grid and the panel share a "current record":
+  - Selecting a row shows its card.
+  - Moving through the cards (↑ ↓, Page Up/Down, Home/End, buttons or clicks) outlines the row in
+    the grid and scrolls or turns the page to it.
+  - Enter or double-click on a cell opens the record view.
+- The setting is remembered (preference only; no data is stored).
+- Covered by two new e2e tests; `docs/screenshots/09-record-view.png` shows it.

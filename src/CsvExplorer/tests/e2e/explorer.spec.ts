@@ -140,6 +140,70 @@ test.describe('data explorer', () => {
   });
 });
 
+test.describe('record view', () => {
+  const card = (page: import('@playwright/test').Page) => page.locator('.record-card.active');
+  const field = (page: import('@playwright/test').Page, name: string) =>
+    card(page).locator('.record-field', { has: page.locator('.record-name', { hasText: new RegExp(`^${name}$`) }) }).locator('dd');
+
+  test('shows the selected row as a card and steps through records', async ({ page }) => {
+    await pasteData(page, 'name,city,score\nAda,London,91\nGrace,,88\nLinus,Helsinki,75\n');
+    await page.getByRole('button', { name: 'Record view', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Record view', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    // Nothing selected yet: the first record is shown.
+    await expect(page.getByTestId('record-position')).toHaveText('1 of 3');
+
+    // Selecting a row in the grid shows it.
+    await page.locator('.grid-body .grid-row').nth(1).locator('.gcell:not(.rownum)').first().click();
+    await expect(page.getByTestId('record-position')).toHaveText('2 of 3');
+    await expect(field(page, 'name')).toHaveText('Grace');
+    await expect(field(page, 'city')).toHaveText('empty');
+    await expect(field(page, 'city')).toHaveClass(/null/);
+    await expect(page.locator('.grid-row.row-active .rownum')).toHaveText('2');
+
+    // Keyboard and buttons move between records; the grid follows.
+    await page.locator('.record-list').focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(field(page, 'name')).toHaveText('Linus');
+    await expect(page.locator('.grid-row.row-active .rownum')).toHaveText('3');
+    await expect(page.getByRole('button', { name: 'Next record' })).toBeDisabled();
+    await page.getByRole('button', { name: 'Previous record' }).click();
+    await page.getByRole('button', { name: 'Previous record' }).click();
+    await expect(field(page, 'name')).toHaveText('Ada');
+
+    // Clicking another card makes it current; the checkbox selects the row.
+    await page.locator('.record-card', { hasText: 'Linus' }).locator('.record-name', { hasText: 'city' }).click();
+    await expect(page.getByTestId('record-position')).toHaveText('3 of 3');
+    await card(page).getByRole('checkbox').check();
+    await expect(page.getByTestId('row-count')).toContainText('1 selected');
+
+    // The cards follow sorting and filtering.
+    await page.getByLabel('Search the data').fill('a');
+    await expect(page.getByTestId('row-count')).toContainText('2 of 3 rows');
+    await expect(page.locator('.record-card')).toHaveCount(2);
+  });
+
+  test('Enter or double-click opens the record view, and the choice is remembered', async ({ page }) => {
+    await openSample(page, 'sales');
+    await expect(page.locator('.record-panel')).toHaveCount(0);
+    await page.locator('.grid-body .grid-row').nth(4).locator('.gcell:not(.rownum)').nth(1).dblclick();
+    await expect(page.getByTestId('record-position')).toHaveText('5 of 1,000');
+    await expect(field(page, 'OrderID')).toHaveText('SO-10005');
+    // Scrolling the list shows later records as cards.
+    await page.locator('.record-list').evaluate(n => (n.scrollTop += 5000));
+    await expect(page.locator('.record-card', { hasText: 'Record 20' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Close record view' }).click();
+    await expect(page.locator('.record-panel')).toHaveCount(0);
+    await page.locator('.grid-body .grid-row').nth(2).locator('.gcell:not(.rownum)').first().click();
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('record-position')).toHaveText('3 of 1,000');
+
+    await page.reload();
+    await page.click('[data-sample="sales"]');
+    await expect(page.locator('.record-panel')).toBeVisible();
+  });
+});
+
 test.describe('workspace', () => {
   test('keyboard shortcuts switch tabs and toggle the theme', async ({ page }) => {
     await openSample(page, 'sales');

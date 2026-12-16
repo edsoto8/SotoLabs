@@ -8,6 +8,7 @@ import {
   moveColumn,
   removeFilter,
   setLayout,
+  setRecordView,
   setSearch,
   setSelectedRows,
   setSort,
@@ -21,6 +22,7 @@ import { useSelector } from '../../state/store';
 import { DataGrid } from '../components/DataGrid';
 import { Icon } from '../components/Icon';
 import { Menu, useMenu } from '../components/Overlay';
+import { RecordPanel } from '../components/RecordPanel';
 import { PAGE_SIZES } from '../dialogs/OtherDialogs';
 import { gridColumns } from './explorerColumns';
 import { ColumnsPanel } from './ColumnsPanel';
@@ -50,11 +52,17 @@ export function ExplorerSide() {
 
 export function ExplorerView() {
   const state = useSelector(store, s => s);
-  const { dataset, view, sort, layout, filters, search, selectedRows } = state;
+  const { dataset, view, sort, layout, filters, search, selectedRows, recordView } = state;
   const menu = useMenu();
   const [menuColumn, setMenuColumn] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const [cells, setCells] = useState(0);
+  // The current record: shown in the record view and outlined in the grid.
+  const [activeRow, setActiveRow] = useState<number | null>(null);
+  const [reveal, setReveal] = useState<{ rowId: number; seq: number } | null>(null);
+  useEffect(() => {
+    if (activeRow !== null && (!dataset || activeRow >= dataset.rowCount)) setActiveRow(null);
+  }, [dataset]);
 
   useEffect(() => {
     const focusSearch = () => searchRef.current?.focus();
@@ -76,6 +84,17 @@ export function ExplorerView() {
   if (!dataset) return null;
   const active = activeConditions(dataset, filters);
   const setPage = (p: number) => store.set({ page: Math.max(0, Math.min(pages - 1, p)) });
+
+  /** Makes `rowId` the current record, turning to its page and scrolling the grid to it. */
+  const showRecord = (rowId: number, position: number) => {
+    setActiveRow(rowId);
+    if (pageSize > 0 && Math.floor(position / pageSize) !== page) setPage(Math.floor(position / pageSize));
+    setReveal(r => ({ rowId, seq: (r?.seq ?? 0) + 1 }));
+  };
+  const openRecord = (rowId: number) => {
+    setActiveRow(rowId);
+    if (!recordView) setRecordView(true);
+  };
 
   const column = menuColumn ? dataset.columns.find(c => c.id === menuColumn) : null;
   const sortDir = sort.find(s => s.columnId === menuColumn)?.direction;
@@ -132,32 +151,58 @@ export function ExplorerView() {
             Clear selection
           </button>
         )}
+        <button
+          class={`btn small${recordView ? ' active' : ' ghost'}`}
+          aria-pressed={recordView}
+          onClick={() => setRecordView()}
+          title="Show the selected row as a card you can scroll through (Enter or double-click a row)"
+        >
+          <Icon name="card" size={14} /> Record view
+        </button>
       </div>
 
-      <DataGrid
-        dataset={dataset}
-        columns={columns}
-        rows={rows}
-        ariaLabel={`${dataset.name} data`}
-        sort={sort}
-        onSort={(id, additive) => setSort(toggleSort(sort, id, additive))}
-        onResize={(id, width) => setLayout({ widths: { ...layout.widths, [id]: width } })}
-        onReorder={(id, beforeId) => {
-          const order = layout.order.filter(x => x !== id);
-          const index = beforeId ? order.indexOf(beforeId) : order.length;
-          moveColumn(id, index < 0 ? order.length : index);
-        }}
-        onColumnMenu={(id, anchor) => {
-          setMenuColumn(id);
-          menu.openAtPoint(anchor.x, anchor.y);
-        }}
-        selectedRows={selectedRows}
-        onSelectedRowsChange={setSelectedRows}
-        onCellSelection={setCells}
-        emptyMessage={
-          dataset.rowCount === 0 ? 'This dataset has no rows.' : 'No rows match the current filters and search.'
-        }
-      />
+      <div class={`explorer-body${recordView ? ' with-records' : ''}`}>
+        <DataGrid
+          dataset={dataset}
+          columns={columns}
+          rows={rows}
+          ariaLabel={`${dataset.name} data`}
+          sort={sort}
+          onSort={(id, additive) => setSort(toggleSort(sort, id, additive))}
+          onResize={(id, width) => setLayout({ widths: { ...layout.widths, [id]: width } })}
+          onReorder={(id, beforeId) => {
+            const order = layout.order.filter(x => x !== id);
+            const index = beforeId ? order.indexOf(beforeId) : order.length;
+            moveColumn(id, index < 0 ? order.length : index);
+          }}
+          onColumnMenu={(id, anchor) => {
+            setMenuColumn(id);
+            menu.openAtPoint(anchor.x, anchor.y);
+          }}
+          selectedRows={selectedRows}
+          onSelectedRowsChange={setSelectedRows}
+          onCellSelection={setCells}
+          activeRow={recordView ? activeRow : null}
+          onActiveRowChange={setActiveRow}
+          onRowActivate={openRecord}
+          revealRow={reveal}
+          emptyMessage={
+            dataset.rowCount === 0 ? 'This dataset has no rows.' : 'No rows match the current filters and search.'
+          }
+        />
+        {recordView && (
+          <RecordPanel
+            dataset={dataset}
+            columns={columns}
+            view={view}
+            activeRow={activeRow}
+            onActivate={showRecord}
+            selectedRows={selectedRows}
+            onSelectedRowsChange={setSelectedRows}
+            onClose={() => setRecordView(false)}
+          />
+        )}
+      </div>
 
       <div class="pager">
         <label class="field-row">
