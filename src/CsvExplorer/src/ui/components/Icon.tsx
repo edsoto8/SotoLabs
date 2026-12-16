@@ -50,6 +50,7 @@ const PATHS: Record<string, string> = {
   lock: 'M4 7h8v6.5H4zM5.5 7V5a2.5 2.5 0 0 1 5 0v2',
   sliders: 'M3 4h10M3 8h10M3 12h10M6 2.5v3M10 6.5v3M5 10.5v3',
   rows: 'M2.5 3h11M2.5 6.3h11M2.5 9.7h11M2.5 13h11',
+  card: 'M2.5 2.5h11v11h-11zM2.5 5.5h11M5 8h6M5 10.5h4',
   image: 'M2 3h12v10H2zM2 11l3.5-3.5 3 3 2-2L14 12M10.5 5.5h.01',
   home: 'M2 7.5 8 2.5l6 5M3.5 6.5v7h9v-7',
   external: 'M9.5 2.5h4v4M13.5 2.5 7.5 8.5M11.5 9v4.5h-9v-9H7',

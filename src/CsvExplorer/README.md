@@ -37,6 +37,14 @@ It is served by the SotoLabs site at `/csv-explorer` (inside an iframe) and dire
   - Any type: is empty, is not empty.
   - Booleans: is true, is false.
 - Live row counts (filtered / total), paging for very large views, and a fullscreen mode.
+- **Record view** (toggle in the explorer bar, or press Enter / double-click a row):
+  - Shows each row as a card of field / value pairs in a panel beside the grid. Scroll up and down
+    through the cards, or use ↑ ↓, Page Up/Down and Home/End.
+  - Selecting a row in the grid jumps to its card. Moving through the cards outlines the row in
+    the grid, and turns the page if the grid is paged.
+  - Each card can select its row. The current record can be copied as field / value lines.
+  - Cards follow the current filters, search, sort and visible columns. On narrow screens the panel
+    sits below the grid.
 
 ### Analysis
 - **Overview:** total and filtered rows, columns, duplicate rows, missing values, numeric and text
@@ -192,9 +200,10 @@ Dev dependencies: Vite, TypeScript, Vitest, Playwright. `npm audit` reports 0 vu
   - Transformations, export and formula-injection protection.
   - Chart data and the SQL engine (using SQLite's Node build).
   - Regression tests for every issue the code review found.
-- **End-to-end tests:** 22 tests (Playwright, Chromium) that drive the built app:
+- **End-to-end tests:** 24 tests (Playwright, Chromium) that drive the built app:
   - Every import path.
   - The grid: search, filters, sort, copy.
+  - Record view: selecting, keyboard and button navigation, scrolling, filtering.
   - Export content.
   - Group by and pivot.
   - Charts and PNG export.
@@ -210,6 +219,7 @@ Dev dependencies: Vite, TypeScript, Vitest, Playwright. `npm audit` reports 0 vu
 | ![Profile](docs/screenshots/03-column-profile.png) | ![Pivot](docs/screenshots/04-pivot.png) |
 | ![Charts](docs/screenshots/05-charts.png) | ![SQL](docs/screenshots/06-sql.png) |
 | ![Transformations](docs/screenshots/07-transformations.png) | ![Dark mode](docs/screenshots/08-dark-mode.png) |
+| ![Record view](docs/screenshots/09-record-view.png) | |
 
 ## Known limitations
 

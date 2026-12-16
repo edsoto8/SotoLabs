@@ -40,6 +40,14 @@ export interface DataGridProps {
   emptyMessage?: string;
   /** Show the dataset row number (default) or the position in `rows`. */
   rowNumbers?: 'dataset' | 'position';
+  /** Dataset row shown as the current record (outlined). */
+  activeRow?: number | null;
+  /** Called with the dataset row the user moved to (click or keyboard). */
+  onActiveRowChange?: (rowId: number) => void;
+  /** Called when the user opens a row: Enter or double-click. */
+  onRowActivate?: (rowId: number) => void;
+  /** Scrolls this dataset row into view; change `seq` to repeat the request. */
+  revealRow?: { rowId: number; seq: number } | null;
 }
 
 export const ROW_HEIGHT = 26;
@@ -113,6 +121,18 @@ export function DataGrid(props: DataGridProps) {
     const node = scrollRef.current;
     if (node && node.scrollTop > rows.length * ROW_HEIGHT) node.scrollTop = 0;
   }, [rows]);
+
+  useLayoutEffect(() => {
+    const node = scrollRef.current;
+    const reveal = props.revealRow;
+    if (!node || !reveal) return;
+    const index = rows.indexOf(reveal.rowId);
+    if (index < 0) return;
+    const bodyView = node.clientHeight - HEADER_HEIGHT;
+    const top = index * ROW_HEIGHT;
+    if (top < node.scrollTop) node.scrollTop = top;
+    else if (top + ROW_HEIGHT > node.scrollTop + bodyView) node.scrollTop = top + ROW_HEIGHT - bodyView;
+  }, [props.revealRow, rows]);
 
   const frame = useRef(0);
   const onScroll = () => {
@@ -229,6 +249,11 @@ export function DataGrid(props: DataGridProps) {
       return;
     }
     if (rows.length === 0 || columns.length === 0) return;
+    if (e.key === 'Enter' && range && props.onRowActivate) {
+      e.preventDefault();
+      props.onRowActivate(rows[Math.min(rows.length - 1, range.focus.r)]);
+      return;
+    }
 
     const current = range?.focus ?? { r: 0, c: 0 };
     const page = Math.max(1, Math.floor((viewport.height - HEADER_HEIGHT) / ROW_HEIGHT) - 1);
@@ -275,6 +300,7 @@ export function DataGrid(props: DataGridProps) {
     next = { r: Math.max(0, Math.min(rows.length - 1, next.r)), c: Math.max(0, Math.min(columns.length - 1, next.c)) };
     setRange(e.shiftKey && range ? { anchor: range.anchor, focus: next } : { anchor: next, focus: next });
     scrollIntoView(next);
+    props.onActiveRowChange?.(rows[next.r]);
   };
 
   const cellFromEvent = (e: Event): CellPos | null => {
@@ -290,6 +316,12 @@ export function DataGrid(props: DataGridProps) {
     scrollRef.current?.focus({ preventScroll: true });
     setRange(e.shiftKey && range ? { anchor: range.anchor, focus: pos } : { anchor: pos, focus: pos });
     selectingRef.current = true;
+    if (pos.r < rows.length) props.onActiveRowChange?.(rows[pos.r]);
+  };
+
+  const onCellDoubleClick = (e: MouseEvent) => {
+    const pos = cellFromEvent(e);
+    if (pos && pos.r < rows.length) props.onRowActivate?.(rows[pos.r]);
   };
 
   const onCellPointerOver = (e: PointerEvent) => {
@@ -325,6 +357,7 @@ export function DataGrid(props: DataGridProps) {
     }
     setRange(null);
     props.onSelectedRowsChange(next);
+    props.onActiveRowChange?.(id);
   };
 
   const toggleAllRows = () => {
@@ -522,7 +555,7 @@ export function DataGrid(props: DataGridProps) {
         role="row"
         aria-rowindex={r + 2}
         aria-selected={selectedRow}
-        class={cx('grid-row', r % 2 === 1 && 'alt', selectedRow && 'row-selected')}
+        class={cx('grid-row', r % 2 === 1 && 'alt', selectedRow && 'row-selected', props.activeRow === rowId && 'row-active')}
         style={{ top: r * ROW_HEIGHT, width: totalWidth, height: ROW_HEIGHT }}
       >
         <div
@@ -573,6 +606,7 @@ export function DataGrid(props: DataGridProps) {
         style={{ height: Math.max(bodyHeight, 1), width: totalWidth }}
         onPointerDown={onCellPointerDown}
         onPointerOver={onCellPointerOver}
+        onDblClick={onCellDoubleClick}
       >
         {bodyRows}
       </div>
