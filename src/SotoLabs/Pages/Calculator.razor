@@ -1,0 +1,286 @@
+@page "/calculator"
+@using System.Globalization
+
+<PageTitle>Calculator</PageTitle>
+
+<h1>Calculator</h1>
+
+<div class="calculator" tabindex="0" role="application" aria-label="Calculator. You can also type numbers and operators on the keyboard."
+     @ref="calculatorElement" @onkeydown="OnKeyDown">
+    <div class="screen" aria-live="polite">
+        <div class="expression">@expression</div>
+        <div class="display @(hasError ? "error" : null)">@display</div>
+    </div>
+
+    <div class="keys">
+        <button type="button" tabindex="-1" class="key function" @onmousedown:preventDefault @onclick="Clear">C</button>
+        <button type="button" tabindex="-1" class="key function" @onmousedown:preventDefault @onclick="Backspace" aria-label="Backspace">⌫</button>
+        <button type="button" tabindex="-1" class="key function" @onmousedown:preventDefault @onclick="Percent">%</button>
+        <button type="button" tabindex="-1" class="key operator @(IsActive('÷'))" @onmousedown:preventDefault @onclick="() => SetOperator('÷')" aria-label="Divide">÷</button>
+
+        <button type="button" tabindex="-1" class="key" @onmousedown:preventDefault @onclick='() => AppendDigit("7")'>7</button>
+        <button type="button" tabindex="-1" class="key" @onmousedown:preventDefault @onclick='() => AppendDigit("8")'>8</button>
+        <button type="button" tabindex="-1" class="key" @onmousedown:preventDefault @onclick='() => AppendDigit("9")'>9</button>
+        <button type="button" tabindex="-1" class="key operator @(IsActive('×'))" @onmousedown:preventDefault @onclick="() => SetOperator('×')" aria-label="Multiply">×</button>
+
+        <button type="button" tabindex="-1" class="key" @onmousedown:preventDefault @onclick='() => AppendDigit("4")'>4</button>
+        <button type="button" tabindex="-1" class="key" @onmousedown:preventDefault @onclick='() => AppendDigit("5")'>5</button>
+        <button type="button" tabindex="-1" class="key" @onmousedown:preventDefault @onclick='() => AppendDigit("6")'>6</button>
+        <button type="button" tabindex="-1" class="key operator @(IsActive('−'))" @onmousedown:preventDefault @onclick="() => SetOperator('−')" aria-label="Subtract">−</button>
+
+        <button type="button" tabindex="-1" class="key" @onmousedown:preventDefault @onclick='() => AppendDigit("1")'>1</button>
+        <button type="button" tabindex="-1" class="key" @onmousedown:preventDefault @onclick='() => AppendDigit("2")'>2</button>
+        <button type="button" tabindex="-1" class="key" @onmousedown:preventDefault @onclick='() => AppendDigit("3")'>3</button>
+        <button type="button" tabindex="-1" class="key operator @(IsActive('+'))" @onmousedown:preventDefault @onclick="() => SetOperator('+')" aria-label="Add">+</button>
+
+        <button type="button" tabindex="-1" class="key function" @onmousedown:preventDefault @onclick="Negate" aria-label="Toggle sign">±</button>
+        <button type="button" tabindex="-1" class="key" @onmousedown:preventDefault @onclick='() => AppendDigit("0")'>0</button>
+        <button type="button" tabindex="-1" class="key" @onmousedown:preventDefault @onclick="AppendDecimal" aria-label="Decimal point">.</button>
+        <button type="button" tabindex="-1" class="key equals" @onmousedown:preventDefault @onclick="Evaluate" aria-label="Equals">=</button>
+    </div>
+</div>
+
+<p class="hint">Tip: you can type on the keyboard too: digits, <kbd>+</kbd> <kbd>-</kbd> <kbd>*</kbd> <kbd>/</kbd>,
+    <kbd>Enter</kbd>, <kbd>Backspace</kbd> and <kbd>Esc</kbd> to clear.</p>
+
+@code {
+    private const int MaxDigits = 16;
+    private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
+
+    private ElementReference calculatorElement;
+
+    private string display = "0";
+    private string expression = "";
+    private decimal accumulator;
+    private char? pendingOperator;
+    private bool startNewEntry = true;
+    private bool hasError;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await calculatorElement.FocusAsync();
+        }
+    }
+
+    private decimal CurrentValue => decimal.Parse(display, NumberStyles.Number, Invariant);
+
+    private string? IsActive(char op) => pendingOperator == op && startNewEntry ? "active" : null;
+
+    private void AppendDigit(string digit)
+    {
+        if (hasError)
+        {
+            Clear();
+        }
+
+        if (startNewEntry)
+        {
+            display = digit;
+            startNewEntry = false;
+        }
+        else if (display == "0")
+        {
+            display = digit;
+        }
+        else if (display.Count(char.IsDigit) < MaxDigits)
+        {
+            display += digit;
+        }
+    }
+
+    private void AppendDecimal()
+    {
+        if (hasError)
+        {
+            Clear();
+        }
+
+        if (startNewEntry)
+        {
+            display = "0.";
+            startNewEntry = false;
+        }
+        else if (!display.Contains('.'))
+        {
+            display += ".";
+        }
+    }
+
+    private void SetOperator(char op)
+    {
+        if (hasError)
+        {
+            return;
+        }
+
+        if (pendingOperator is not null && !startNewEntry)
+        {
+            // Chain operations: 2 + 3 × ... evaluates 2 + 3 first.
+            if (!TryCalculate())
+            {
+                return;
+            }
+        }
+        else if (pendingOperator is null)
+        {
+            accumulator = CurrentValue;
+        }
+
+        pendingOperator = op;
+        expression = $"{Format(accumulator)} {op}";
+        startNewEntry = true;
+    }
+
+    private void Evaluate()
+    {
+        if (hasError || pendingOperator is null)
+        {
+            return;
+        }
+
+        var left = accumulator;
+        var op = pendingOperator.Value;
+        var right = CurrentValue;
+
+        if (TryCalculate())
+        {
+            expression = $"{Format(left)} {op} {Format(right)} =";
+            pendingOperator = null;
+            startNewEntry = true;
+        }
+    }
+
+    private bool TryCalculate()
+    {
+        var right = CurrentValue;
+
+        try
+        {
+            if (pendingOperator == '÷' && right == 0)
+            {
+                ShowError("Cannot divide by zero");
+                return false;
+            }
+
+            accumulator = pendingOperator switch
+            {
+                '+' => accumulator + right,
+                '−' => accumulator - right,
+                '×' => accumulator * right,
+                '÷' => accumulator / right,
+                _ => right
+            };
+
+            display = Format(accumulator);
+            return true;
+        }
+        catch (OverflowException)
+        {
+            ShowError("Overflow");
+            return false;
+        }
+    }
+
+    private void Percent()
+    {
+        if (hasError)
+        {
+            return;
+        }
+
+        display = Format(CurrentValue / 100);
+        startNewEntry = false;
+    }
+
+    private void Negate()
+    {
+        if (hasError || display == "0")
+        {
+            return;
+        }
+
+        display = display.StartsWith('-') ? display[1..] : "-" + display;
+        startNewEntry = false;
+    }
+
+    private void Backspace()
+    {
+        if (hasError)
+        {
+            Clear();
+            return;
+        }
+
+        if (startNewEntry)
+        {
+            return;
+        }
+
+        display = display[..^1];
+        if (display is "" or "-")
+        {
+            display = "0";
+        }
+    }
+
+    private void Clear()
+    {
+        display = "0";
+        expression = "";
+        accumulator = 0;
+        pendingOperator = null;
+        startNewEntry = true;
+        hasError = false;
+    }
+
+    private void ShowError(string message)
+    {
+        display = message;
+        expression = "";
+        pendingOperator = null;
+        startNewEntry = true;
+        hasError = true;
+    }
+
+    private static string Format(decimal value) =>
+        Math.Round(value, 10).ToString("0.##########", Invariant);
+
+    private void OnKeyDown(KeyboardEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case { Length: 1 } key when char.IsDigit(key[0]):
+                AppendDigit(e.Key);
+                break;
+            case "." or ",":
+                AppendDecimal();
+                break;
+            case "+":
+                SetOperator('+');
+                break;
+            case "-":
+                SetOperator('−');
+                break;
+            case "*" or "x" or "X":
+                SetOperator('×');
+                break;
+            case "/":
+                SetOperator('÷');
+                break;
+            case "%":
+                Percent();
+                break;
+            case "Enter" or "=":
+                Evaluate();
+                break;
+            case "Backspace":
+                Backspace();
+                break;
+            case "Escape" or "Delete" or "c" or "C":
+                Clear();
+                break;
+        }
+    }
+}
