@@ -166,6 +166,30 @@ public class PaneStateTests
     }
 
     [Fact]
+    public void InvertSelection_selects_the_rest_and_keeps_the_cursor()
+    {
+        var pane = PaneWith();
+        pane.MoveTo(0, extend: false);
+        pane.MoveTo(1, extend: true); // a, b selected; cursor on b
+        pane.InvertSelection();
+        Assert.Equal(1, pane.Cursor);
+        Assert.Equal(Names(pane.View).Skip(2).ToArray(), Names(pane.SelectedEntries));
+        pane.InvertSelection();
+        Assert.Equal(Names(pane.View).Take(2).ToArray(), Names(pane.SelectedEntries));
+    }
+
+    [Fact]
+    public void InvertSelection_treats_the_cursor_item_as_selected_when_nothing_is()
+    {
+        var pane = PaneWith();
+        pane.MoveTo(2, extend: false);
+        pane.InvertSelection();
+        Assert.Equal(4, pane.SelectedCount);
+        Assert.DoesNotContain(pane.View[2].Name, Names(pane.SelectedEntries));
+        Assert.Equal(2, pane.Cursor);
+    }
+
+    [Fact]
     public void Selection_distinguishes_same_named_entries_in_different_locations()
     {
         var pane = new PaneState();

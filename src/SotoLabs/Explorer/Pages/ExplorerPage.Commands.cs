@@ -471,10 +471,8 @@ public partial class ExplorerPage
 
     private void InvertSelection()
     {
-        var pane = Pane;
-        var keep = pane.Cursor;
-        for (var i = 0; i < pane.View.Count; i++) pane.Toggle(i);
-        if (keep >= 0) pane.MoveTo(keep, extend: true);
+        Pane.InvertSelection();
+        SchedulePreview();
     }
 
     private async Task EscapeListAsync()

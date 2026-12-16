@@ -88,7 +88,7 @@ public class SidebarTests : ExplorerComponentTestContext
         Assert.Equal("3", docs.GetAttribute("aria-level"));
         Assert.Equal("false", docs.GetAttribute("aria-expanded"));
         Assert.Equal("--depth:2", docs.GetAttribute("style"));
-        Assert.NotEmpty(cut.FindAll(".sx-node-folder").Where(n => n.TextContent.Contains(".git")));
+        Assert.Contains(cut.FindAll(".sx-node-folder"), n => n.TextContent.Contains(".git"));
     }
 
     [Fact]

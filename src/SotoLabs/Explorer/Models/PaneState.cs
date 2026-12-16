@@ -220,6 +220,26 @@ public sealed class PaneState
         else MoveTo(index, extend: false);
     }
 
+    /// <summary>
+    /// Selects every visible item that is not selected and deselects the rest. With no explicit
+    /// selection the cursor item counts as selected. The cursor stays where it is.
+    /// </summary>
+    public void InvertSelection()
+    {
+        var current = selected.Count > 0 ? new HashSet<string>(selected, StringComparer.Ordinal)
+            : Cursor >= 0 && Cursor < view.Count ? new HashSet<string>([KeyOf(view[Cursor])], StringComparer.Ordinal)
+            : new HashSet<string>(StringComparer.Ordinal);
+        selected.Clear();
+        foreach (var e in view)
+        {
+            var key = KeyOf(e);
+            if (!current.Contains(key)) selected.Add(key);
+        }
+
+        Anchor = Cursor;
+        Version++;
+    }
+
     public void SelectAll()
     {
         selected.Clear();
