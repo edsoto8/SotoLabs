@@ -1,0 +1,213 @@
+@* A keyboard-accessible popup menu (role="menu"). Focus stays on the list element and the
+   highlighted item is exposed with aria-activedescendant. *@
+@inject EditorInteropService Editor
+
+<div class="np-menu @(Nested ? "np-menu-nested" : "")" role="menu" tabindex="-1" aria-label="@Label"
+     aria-activedescendant="@(highlighted >= 0 ? ItemId(highlighted) : null)"
+     style="@PositionStyle" @ref="element"
+     @onkeydown="OnKeyDown" @onkeydown:preventDefault="true" @onkeydown:stopPropagation="true"
+     @oncontextmenu:preventDefault="true">
+    @for (var i = 0; i < Entries.Count; i++)
+    {
+        var index = i;
+        var entry = Entries[i];
+        if (entry.IsSeparator)
+        {
+            <div class="np-menu-separator" role="separator"></div>
+            continue;
+        }
+
+        <div id="@ItemId(index)"
+             class="np-menu-item @(index == highlighted ? "np-highlighted" : "") @(entry.Enabled ? "" : "np-disabled")"
+             role="@(entry.Checked is null ? "menuitem" : entry.IsRadio ? "menuitemradio" : "menuitemcheckbox")"
+             aria-checked="@(entry.Checked is null ? null : entry.Checked.Value ? "true" : "false")"
+             aria-disabled="@(entry.Enabled ? null : "true")"
+             aria-haspopup="@(entry.HasChildren ? "menu" : null)"
+             aria-expanded="@(entry.HasChildren ? (openSubmenu == index ? "true" : "false") : null)"
+             title="@entry.Hint"
+             @onmouseenter="() => OnHover(index)"
+             @onclick="() => ActivateAsync(index)"
+             @onclick:stopPropagation="true">
+            <span class="np-menu-check" aria-hidden="true">@(entry.Checked == true ? (entry.IsRadio ? "•" : "✓") : "")</span>
+            <span class="np-menu-label">@entry.Label</span>
+            @if (entry.Shortcut is not null)
+            {
+                <span class="np-menu-shortcut">@entry.Shortcut</span>
+            }
+            @if (entry.HasChildren)
+            {
+                <span class="np-menu-arrow" aria-hidden="true">›</span>
+            }
+            @if (entry.HasChildren && openSubmenu == index)
+            {
+                <MenuList Entries="entry.Children!" Nested="true" Label="@entry.Label"
+                          OnSelect="OnSelect" OnClose="CloseSubmenuAsync" OnNavigate="OnNavigate" />
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private static int nextInstance;
+    private readonly int instance = Interlocked.Increment(ref nextInstance);
+    private ElementReference element;
+    private int highlighted = -1;
+    private int? openSubmenu;
+    private bool focusPending = true;
+    private IReadOnlyList<MenuEntry>? lastEntries;
+
+    [Parameter, EditorRequired] public IReadOnlyList<MenuEntry> Entries { get; set; } = [];
+
+    /// <summary>Viewport position (position: fixed). Ignored for nested submenus.</summary>
+    [Parameter] public double X { get; set; }
+    [Parameter] public double Y { get; set; }
+    [Parameter] public bool OpenUpward { get; set; }
+    [Parameter] public bool Nested { get; set; }
+    [Parameter] public string Label { get; set; } = "Menu";
+
+    /// <summary>Highlight the first item when opened from the keyboard.</summary>
+    [Parameter] public bool HighlightFirst { get; set; }
+
+    [Parameter] public EventCallback<MenuEntry> OnSelect { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    /// <summary>Left/Right at the top level: switch to the neighboring menu bar menu.</summary>
+    [Parameter] public EventCallback<int> OnNavigate { get; set; }
+
+    private string ItemId(int index) => $"np-menu-{instance}-{index}";
+
+    private string? PositionStyle => Nested
+        ? null
+        : OpenUpward
+            ? FormattableString.Invariant($"left:{X:0.#}px;bottom:calc(100% - {Y:0.#}px)")
+            : FormattableString.Invariant($"left:{X:0.#}px;top:{Y:0.#}px");
+
+    protected override void OnParametersSet()
+    {
+        if (!ReferenceEquals(lastEntries, Entries))
+        {
+            lastEntries = Entries;
+            openSubmenu = null;
+            highlighted = HighlightFirst || Nested ? NextIndex(-1, 1) : -1;
+            focusPending = true;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (focusPending)
+        {
+            focusPending = false;
+            await Editor.FocusElementAsync(element);
+            await Editor.FitMenuAsync(element);
+        }
+    }
+
+    public async Task FocusAsync()
+    {
+        openSubmenu = null;
+        await Editor.FocusElementAsync(element);
+    }
+
+    private int NextIndex(int from, int direction)
+    {
+        if (Entries.Count == 0) return -1;
+        var i = from;
+        for (var step = 0; step < Entries.Count; step++)
+        {
+            i = ((i + direction) % Entries.Count + Entries.Count) % Entries.Count;
+            if (!Entries[i].IsSeparator) return i;
+        }
+
+        return -1;
+    }
+
+    private void OnHover(int index)
+    {
+        highlighted = index;
+        openSubmenu = Entries[index].HasChildren && Entries[index].Enabled ? index : null;
+    }
+
+    private async Task ActivateAsync(int index)
+    {
+        var entry = Entries[index];
+        highlighted = index;
+        if (!entry.Enabled) return;
+        if (entry.HasChildren)
+        {
+            openSubmenu = index;
+            return;
+        }
+
+        await OnSelect.InvokeAsync(entry);
+    }
+
+    private async Task CloseSubmenuAsync()
+    {
+        openSubmenu = null;
+        await Editor.FocusElementAsync(element);
+    }
+
+    private async Task OnKeyDown(KeyboardEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case "ArrowDown":
+                highlighted = NextIndex(highlighted, 1);
+                break;
+            case "ArrowUp":
+                highlighted = NextIndex(highlighted < 0 ? 0 : highlighted, -1);
+                break;
+            case "Home":
+                highlighted = NextIndex(-1, 1);
+                break;
+            case "End":
+                highlighted = NextIndex(0, -1);
+                break;
+            case "Enter":
+            case " ":
+                if (highlighted >= 0) await ActivateAsync(highlighted);
+                break;
+            case "ArrowRight":
+                if (highlighted >= 0 && Entries[highlighted].HasChildren && Entries[highlighted].Enabled)
+                {
+                    openSubmenu = highlighted;
+                }
+                else
+                {
+                    await OnNavigate.InvokeAsync(1);
+                }
+
+                break;
+            case "ArrowLeft":
+                if (Nested) await OnClose.InvokeAsync();
+                else await OnNavigate.InvokeAsync(-1);
+                break;
+            case "Escape":
+                await OnClose.InvokeAsync();
+                break;
+            case "Tab":
+                await OnClose.InvokeAsync();
+                break;
+            default:
+                // Type-ahead: jump to the next item starting with the typed letter.
+                if (e.Key.Length == 1 && !e.CtrlKey && !e.MetaKey && !e.AltKey)
+                {
+                    var letter = e.Key;
+                    var start = highlighted;
+                    for (var step = 1; step <= Entries.Count; step++)
+                    {
+                        var i = (start + step + Entries.Count) % Entries.Count;
+                        if (!Entries[i].IsSeparator && Entries[i].Label.StartsWith(letter, StringComparison.OrdinalIgnoreCase))
+                        {
+                            highlighted = i;
+                            break;
+                        }
+                    }
+                }
+
+                break;
+        }
+    }
+
+}

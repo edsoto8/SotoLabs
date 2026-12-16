@@ -1,0 +1,11 @@
+{
+  "name": "sotolabs-notepad-e2e",
+  "private": true,
+  "description": "Browser tests for the Notepad page (run with scripts/e2e.sh).",
+  "scripts": {
+    "test": "node --test --test-concurrency=1 *.test.js"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}

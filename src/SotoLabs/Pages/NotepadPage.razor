@@ -1,0 +1,112 @@
+@page "/notepad"
+@layout FullscreenLayout
+@using SotoLabs.Notepad.Components
+@using SotoLabs.Notepad.Models
+@using SotoLabs.Notepad.Services
+@implements IAsyncDisposable
+
+<PageTitle>@WindowTitle</PageTitle>
+
+<div class="np-app" data-theme="@ThemeAttribute" @ref="appElement">
+    <header class="np-titlebar">
+        <svg class="np-app-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+            <rect x="2.5" y="1.5" width="11" height="13" rx="1.5" fill="#fff" stroke="#3a7bd5" />
+            <rect x="2.5" y="1.5" width="11" height="3" rx="1.5" fill="#3a7bd5" />
+            <path d="M5 7.5h6M5 9.5h6M5 11.5h4" stroke="#6b7a90" stroke-width="0.9" />
+        </svg>
+        <h1 class="np-title">Notepad</h1>
+        <span class="np-title-doc" aria-hidden="true">@(Docs.Active?.Name)</span>
+        <span class="np-titlebar-spacer"></span>
+        <a class="np-home-link" href="" title="Back to SotoLabs">SotoLabs</a>
+    </header>
+    <NavigationLock OnBeforeInternalNavigation="OnBeforeInternalNavigationAsync" />
+
+    @* Tabs and menus form one navigation landmark; display: contents keeps the grid layout. *@
+    <nav class="np-chrome" aria-label="Tabs and menus">
+    <NotepadTabBar @ref="tabBar" Documents="Docs.Documents" ActiveId="@Docs.ActiveId"
+                   OnActivate="id => SwitchToAsync(id)" OnClose="CloseTabByIdAsync" OnRename="RenameTabAsync"
+                   OnNewTab="() => RunCommandAsync(NotepadCommands.NewTab)" OnContextMenu="ShowTabContextMenuAsync"
+                   OnMove="MoveTabAsync" OnFocusTab="FocusTabAsync" />
+
+    <NotepadMenuBar @ref="menuBar" BuildMenu="BuildMenu" OnSelect="OnMenuSelectAsync"
+                    OnSettings="() => RunCommandAsync(NotepadCommands.Settings)" OnDismiss="FocusEditorAsync" />
+    </nav>
+
+    @if (infos.Count > 0)
+    {
+        <div class="np-infobars">
+            @foreach (var info in infos)
+            {
+                <div @key="info.Id" class="np-infobar np-@info.Kind" role="@(info.Kind == InfoKind.Info ? "status" : "alert")">
+                    <span class="np-infobar-icon" aria-hidden="true">@(info.Kind switch { InfoKind.Error => "⛔", InfoKind.Warning => "⚠", _ => "ℹ" })</span>
+                    <span class="np-infobar-text">@info.Text</span>
+                    @foreach (var action in info.Actions)
+                    {
+                        <button type="button" class="np-button np-small" @onclick="() => RunInfoActionAsync(info, action)">@action.Label</button>
+                    }
+                    <button type="button" class="np-icon-button np-infobar-close" aria-label="Dismiss" title="Dismiss" @onclick="() => DismissInfo(info)">
+                        <svg viewBox="0 0 16 16" width="10" height="10" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.4"/></svg>
+                    </button>
+                </div>
+            }
+        </div>
+    }
+
+    <main class="np-editor-area">
+        <NotepadEditor @ref="editor" ActiveId="@Docs.ActiveId" />
+        @if (findOpen)
+        {
+            <FindReplacePanel @ref="findPanel" FindText="@findText" FindTextChanged="OnFindTextChangedAsync"
+                              ReplaceText="@replaceText" ReplaceTextChanged="v => replaceText = v"
+                              ReplaceMode="replaceMode" ReplaceModeChanged="OnReplaceModeChangedAsync"
+                              MatchCase="matchCase" MatchCaseChanged="OnMatchCaseChangedAsync"
+                              WrapAround="wrapAround" WrapAroundChanged="v => wrapAround = v"
+                              StatusText="@findStatus" OnFind="FindFromPanelAsync"
+                              OnReplace="ReplaceAsync" OnReplaceAll="ReplaceAllAsync" OnClose="CloseFindAsync" />
+        }
+        <div class="np-drop-overlay" aria-hidden="true"><span>Drop files to open them</span></div>
+        @if (!ready)
+        {
+            <div class="np-loading" role="status">Starting Notepad…</div>
+        }
+    </main>
+
+    @if (Settings.Current.ShowStatusBar)
+    {
+        <NotepadStatusBar ZoomPercent="Settings.Current.ZoomPercent"
+                          LineEndingText="@LineEndingText" EncodingText="@EncodingText"
+                          OnLineEndingMenu="ShowLineEndingMenuAsync" OnEncodingMenu="ShowEncodingMenuAsync" />
+    }
+
+    @if (popup is not null)
+    {
+        <div class="np-menu-catcher" @onmousedown="ClosePopupAsync" @oncontextmenu="ClosePopupAsync" @oncontextmenu:preventDefault="true"></div>
+        <MenuList Entries="popup.Entries" X="popup.X" Y="popup.Y" OpenUpward="popup.OpenUpward" Label="@popup.Label"
+                  HighlightFirst="popupKeyboard" OnSelect="OnMenuSelectAsync" OnClose="ClosePopupAsync" />
+    }
+
+    @if (saveChanges is not null)
+    {
+        <SaveChangesDialog DocumentName="@saveChanges.Name" OnChoice="c => saveChanges.Completion.TrySetResult(c)" />
+    }
+    else if (dialog is not null)
+    {
+        <MessageDialog @key="dialog" Request="dialog" />
+    }
+    else if (goToLine is not null)
+    {
+        <GoToLineDialog CurrentLine="goToLine.Value.Current" TotalLines="goToLine.Value.Total"
+                        OnGo="GoToLineAsync" OnCancel="CloseGoToLineAsync" />
+    }
+    else if (rename is not null)
+    {
+        <RenameDialog Title="@rename.Title" FieldLabel="@rename.Field" SubmitLabel="@rename.Submit" Help="@rename.Help"
+                      InitialValue="@rename.Initial" OnSubmit="v => rename.Completion.TrySetResult(v)"
+                      OnCancel="() => rename.Completion.TrySetResult(null)" />
+    }
+    else if (settingsOpen)
+    {
+        <NotepadSettingsDialog StorageAvailable="!storageFailed" OnClose="CloseSettingsAsync" OnChanged="ApplySettingsAsync"
+                               OnClearRecent="ClearRecentAsync" OnClearSession="ClearSessionDataAsync" />
+    }
+</div>

@@ -24,6 +24,9 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
+      - name: Test
+        run: dotnet test SotoLabs.slnx -c Release
+
       - uses: actions/setup-node@v4
         with:
           node-version: 22

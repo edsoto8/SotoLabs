@@ -1,0 +1,53 @@
+@* Renames an untitled tab, or asks for a file name before downloading. *@
+
+<ModalDialog Title="@Title" OnCancel="OnCancel" CssClass="np-dialog-small">
+    <ChildContent>
+        <form class="np-form" @onsubmit="SubmitAsync" @onsubmit:preventDefault="true" novalidate>
+            <label class="np-field-label" for="np-rename-input">@FieldLabel</label>
+            <input id="np-rename-input" class="np-input @(error is null ? "" : "np-invalid")" type="text" autocomplete="off"
+                   spellcheck="false" data-autofocus="true" maxlength="200" aria-invalid="@(error is null ? "false" : "true")"
+                   aria-describedby="np-rename-help" @bind="value" @bind:event="oninput" />
+            <p id="np-rename-help" class="np-field-help @(error is null ? "" : "np-error")" role="@(error is null ? null : "alert")">
+                @(error ?? Help)
+            </p>
+            <div class="np-dialog-buttons">
+                <button type="submit" class="np-button np-primary">@SubmitLabel</button>
+                <button type="button" class="np-button" @onclick="OnCancel">Cancel</button>
+            </div>
+        </form>
+    </ChildContent>
+</ModalDialog>
+
+@code {
+    private static readonly char[] InvalidChars = ['\\', '/', ':', '*', '?', '"', '<', '>', '|'];
+    private string value = "";
+    private string? error;
+
+    [Parameter] public string Title { get; set; } = "Rename";
+    [Parameter] public string FieldLabel { get; set; } = "Name";
+    [Parameter] public string SubmitLabel { get; set; } = "Rename";
+    [Parameter] public string? Help { get; set; }
+    [Parameter] public string InitialValue { get; set; } = "";
+    [Parameter] public EventCallback<string> OnSubmit { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    protected override void OnInitialized() => value = InitialValue;
+
+    /// <summary>Validates a file name the way Windows does (no reserved characters).</summary>
+    public static (string? Name, string? Error) Validate(string? input)
+    {
+        var name = input?.Trim() ?? "";
+        if (name.Length == 0) return (null, "Enter a name.");
+        if (name.IndexOfAny(InvalidChars) >= 0) return (null, "A file name can't contain any of these characters: \\ / : * ? \" < > |");
+        if (name.Any(char.IsControl)) return (null, "A file name can't contain control characters.");
+        if (name.TrimEnd('.').Length == 0) return (null, "Enter a valid name.");
+        return (name, null);
+    }
+
+    private async Task SubmitAsync()
+    {
+        var (name, message) = Validate(value);
+        error = message;
+        if (name is not null) await OnSubmit.InvokeAsync(name);
+    }
+}

@@ -1,0 +1,46 @@
+@* Go to line: shows the current and total line count and validates the requested line. *@
+
+<ModalDialog Title="Go to line" OnCancel="OnCancel" CssClass="np-dialog-small">
+    <ChildContent>
+        <form class="np-form" @onsubmit="SubmitAsync" @onsubmit:preventDefault="true" novalidate>
+            <label class="np-field-label" for="np-goto-input">Line number (1 – @TotalLines)</label>
+            <input id="np-goto-input" class="np-input @(error is null ? "" : "np-invalid")" type="text" inputmode="numeric"
+                   autocomplete="off" data-autofocus="true" aria-invalid="@(error is null ? "false" : "true")"
+                   aria-describedby="np-goto-help" @bind="value" @bind:event="oninput" />
+            <p id="np-goto-help" class="np-field-help @(error is null ? "" : "np-error")" role="@(error is null ? null : "alert")">
+                @(error ?? $"You're on line {CurrentLine} of {TotalLines}.")
+            </p>
+            <div class="np-dialog-buttons">
+                <button type="submit" class="np-button np-primary">Go to</button>
+                <button type="button" class="np-button" @onclick="OnCancel">Cancel</button>
+            </div>
+        </form>
+    </ChildContent>
+</ModalDialog>
+
+@code {
+    private string value = "";
+    private string? error;
+
+    [Parameter] public int CurrentLine { get; set; } = 1;
+    [Parameter] public int TotalLines { get; set; } = 1;
+    [Parameter] public EventCallback<int> OnGo { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    protected override void OnInitialized() => value = CurrentLine.ToString();
+
+    /// <summary>Returns the line number or an error message.</summary>
+    public static (int? Line, string? Error) Validate(string? input, int totalLines)
+    {
+        if (!int.TryParse(input?.Trim(), out var line)) return (null, "Enter a whole number.");
+        if (line < 1 || line > totalLines) return (null, $"The line number is beyond the total number of lines ({totalLines}).");
+        return (line, null);
+    }
+
+    private async Task SubmitAsync()
+    {
+        var (line, message) = Validate(value, TotalLines);
+        error = message;
+        if (line is not null) await OnGo.InvokeAsync(line.Value);
+    }
+}
