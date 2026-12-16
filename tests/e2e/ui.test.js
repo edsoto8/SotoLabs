@@ -52,7 +52,7 @@ test("deep link to /SotoLabs/notepad loads directly (404.html fallback) and sets
     const { page, context, errors } = await h.openNotepad();
     assert.equal(await page.title(), "Untitled - Notepad");
     await page.keyboard.type("a");
-    await page.waitForFunction(() => document.title === "*Untitled - Notepad");
+    await page.waitForFunction(() => document.title === "*a - Notepad");
     assert.equal(await h.editor(page).getAttribute("spellcheck"), "true");
     assert.deepEqual(errors, []);
     await context.close();

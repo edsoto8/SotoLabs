@@ -76,7 +76,7 @@ public partial class NotepadPage
         get
         {
             var doc = Docs.Active;
-            return doc is null ? "Notepad" : $"{(doc.IsModified ? "*" : "")}{doc.Name} - Notepad";
+            return doc is null ? "Notepad" : $"{(doc.IsModified ? "*" : "")}{doc.DisplayName} - Notepad";
         }
     }
 
@@ -186,7 +186,7 @@ public partial class NotepadPage
         foreach (var snapshot in session.Documents)
         {
             var doc = NotepadDocument.FromSnapshot(snapshot);
-            if (await Editor.RestoreDocumentAsync(doc.Id, doc.Name, doc.TextModified) is not { } modified)
+            if (await Editor.RestoreDocumentAsync(doc.Id, doc.DisplayName, doc.TextModified) is not { } modified)
             {
                 missing++;
                 continue;
@@ -205,6 +205,7 @@ public partial class NotepadPage
         }
 
         Docs.Load(restored, session.ActiveDocumentId, session.ClosedDocuments);
+        await Editor.ReportFirstLinesAsync();
         if (missing > 0)
         {
             ShowInfo($"{missing} {(missing == 1 ? "tab" : "tabs")} from your last session couldn't be restored.", InfoKind.Warning);
@@ -314,6 +315,25 @@ public partial class NotepadPage
 
     [JSInvokable]
     public Task OnCommand(string command) => RunCommandAsync(command);
+
+    /// <summary>
+    /// The first non-blank line of a document changed. Untitled tabs are named after it
+    /// (e.g. "Shopping list") until they are saved or renamed.
+    /// </summary>
+    [JSInvokable]
+    public async Task OnFirstLineChanged(string id, string line)
+    {
+        var doc = Docs.Find(id);
+        if (doc is null || !doc.IsUntitled || disposed) return;
+        var title = DocumentTitle.FromFirstLine(line);
+        if (title == doc.ContentTitle) return;
+
+        var before = doc.DisplayName;
+        doc.ContentTitle = title;
+        if (doc.DisplayName != before) await Editor.RenameDocumentAsync(doc.Id, doc.DisplayName);
+        Docs.NotifyChanged();
+        StateHasChanged();
+    }
 
     [JSInvokable]
     public Task OnEditorContextMenu(double x, double y)
@@ -460,7 +480,7 @@ public partial class NotepadPage
                 await DownloadAsync(doc, markSaved: false, askName: false);
                 break;
             case NotepadCommands.Print when doc is not null:
-                await Editor.PrintAsync(doc.Name);
+                await Editor.PrintAsync(doc.DisplayName);
                 break;
             case NotepadCommands.CloseTab when doc is not null:
                 await CloseTabAsync(argument is null ? doc : Docs.Find(argument) ?? doc);
@@ -787,10 +807,12 @@ public partial class NotepadPage
             return;
         }
 
-        var name = await AskNameAsync(new RenameRequest("Rename", "Name", "Rename", doc.Name,
+        var name = await AskNameAsync(new RenameRequest("Rename", "Name", "Rename", doc.DisplayName,
             "Used as the file name when you save or download this document."));
         if (name is null) return;
         doc.Name = name;
+        // A chosen name stays: the tab no longer follows the first line of the text.
+        doc.HasCustomName = true;
         await Editor.RenameDocumentAsync(doc.Id, name);
         Docs.NotifyChanged();
         await FocusEditorAsync();
@@ -867,9 +889,9 @@ public partial class NotepadPage
         }
 
         var doc = NotepadDocument.FromSnapshot(snapshot);
-        if (await Editor.RestoreDocumentAsync(doc.Id, doc.Name, doc.TextModified) is not { } modified)
+        if (await Editor.RestoreDocumentAsync(doc.Id, doc.DisplayName, doc.TextModified) is not { } modified)
         {
-            ShowInfo($"“{doc.Name}” can't be reopened because its text is no longer stored.", InfoKind.Warning);
+            ShowInfo($"“{doc.DisplayName}” can't be reopened because its text is no longer stored.", InfoKind.Warning);
             return;
         }
 
@@ -883,6 +905,7 @@ public partial class NotepadPage
 
         doc.HasFileHandle = snapshot.HasFileHandle && doc.HasSource;
         Docs.Add(doc);
+        await Editor.ReportFirstLinesAsync();
         await SwitchToAsync(doc.Id);
     }
 
@@ -986,11 +1009,11 @@ public partial class NotepadPage
 
         if (decoded.HasDecodingErrors)
         {
-            ShowInfo($"Some bytes in “{doc.Name}” aren't valid {doc.Encoding.DisplayName()} and are shown as �. Try Reopen with encoding from the status bar.", InfoKind.Warning);
+            ShowInfo($"Some bytes in “{doc.DisplayName}” aren't valid {doc.Encoding.DisplayName()} and are shown as �. Try Reopen with encoding from the status bar.", InfoKind.Warning);
         }
         else if (eol.IsMixed)
         {
-            ShowInfo($"“{doc.Name}” mixes different line endings. They're kept unless you edit and save, in which case Notepad will ask before converting them.", InfoKind.Info);
+            ShowInfo($"“{doc.DisplayName}” mixes different line endings. They're kept unless you edit and save, in which case Notepad will ask before converting them.", InfoKind.Info);
         }
     }
 
@@ -1063,7 +1086,7 @@ public partial class NotepadPage
         if (info is { LastModified: > 0 } && doc.FileLastModified is { } known && info.LastModified > known)
         {
             var answer = await AskAsync("File changed on disk",
-                $"“{doc.Name}” was changed by another program after you opened it. Saving will overwrite those changes.",
+                $"“{doc.DisplayName}” was changed by another program after you opened it. Saving will overwrite those changes.",
                 new DialogButton("overwrite", "Overwrite"), new DialogButton("saveas", "Save as…"),
                 new DialogButton(DialogRequest.Cancel, "Cancel", true));
             if (answer == "saveas") return await SaveAsAsync(doc);
@@ -1078,7 +1101,7 @@ public partial class NotepadPage
         {
             await Editor.ReleaseExtractAsync(doc.Id);
             var reason = (result.PermissionDenied ? "permission to write the file was denied" : result.Message ?? result.Error ?? "unknown error").TrimEnd('.');
-            var answer = await AskAsync("Couldn't save", $"“{doc.Name}” couldn't be saved: {reason}. Do you want to save it as a different file?",
+            var answer = await AskAsync("Couldn't save", $"“{doc.DisplayName}” couldn't be saved: {reason}. Do you want to save it as a different file?",
                 new DialogButton("saveas", "Save as…", true), new DialogButton(DialogRequest.Cancel, "Cancel"));
             return answer == "saveas" && await SaveAsAsync(doc);
         }
@@ -1149,7 +1172,7 @@ public partial class NotepadPage
         else
         {
             await Editor.ReleaseExtractAsync(doc.Id);
-            ShowInfo($"Downloaded a copy of “{doc.Name}” as “{name}”. The document itself was not saved.", InfoKind.Info, autoDismiss: true);
+            ShowInfo($"Downloaded a copy of “{doc.DisplayName}” as “{name}”. The document itself was not saved.", InfoKind.Info, autoDismiss: true);
         }
 
         return true;
@@ -1174,7 +1197,7 @@ public partial class NotepadPage
             else
             {
                 var answer = await AskAsync("Mixed line endings",
-                    $"“{doc.Name}” uses a mix of line endings. Saving will convert all of them to {doc.LineEnding.DisplayName()}.",
+                    $"“{doc.DisplayName}” uses a mix of line endings. Saving will convert all of them to {doc.LineEnding.DisplayName()}.",
                     new DialogButton("convert", "Convert and save", true), new DialogButton(DialogRequest.Cancel, "Cancel"));
                 if (answer != "convert") return await CancelSaveAsync(doc);
                 output = LineEndings.Convert(text, doc.LineEnding);
@@ -1189,7 +1212,7 @@ public partial class NotepadPage
         if (doc.HasDecodingErrors)
         {
             var answer = await AskAsync("Save file",
-                $"“{doc.Name}” contained bytes that couldn't be read as {doc.Encoding.DisplayName()}; they are shown as � and will be saved that way.",
+                $"“{doc.DisplayName}” contained bytes that couldn't be read as {doc.Encoding.DisplayName()}; they are shown as � and will be saved that way.",
                 new DialogButton("save", "Save anyway"), new DialogButton(DialogRequest.Cancel, "Cancel", true));
             if (answer != "save") return await CancelSaveAsync(doc);
         }
@@ -1235,6 +1258,8 @@ public partial class NotepadPage
 
         doc.FormatModified = false;
         doc.HasDecodingErrors = false;
+        var shownBefore = doc.DisplayName;
+        // Saved: from now on the tab shows the file's name, not the first words of the text.
         doc.IsUntitled = false;
         if (lastModified is > 0)
         {
@@ -1242,11 +1267,8 @@ public partial class NotepadPage
             doc.DismissedExternalChange = null;
         }
 
-        if (!string.IsNullOrEmpty(newName) && newName != doc.Name)
-        {
-            doc.Name = newName;
-            await Editor.RenameDocumentAsync(doc.Id, newName);
-        }
+        if (!string.IsNullOrEmpty(newName)) doc.Name = newName;
+        if (doc.DisplayName != shownBefore) await Editor.RenameDocumentAsync(doc.Id, doc.DisplayName);
 
         await Editor.MarkSavedAsync(doc.Id, prepared.Version);
         Docs.NotifyChanged();
@@ -1272,7 +1294,7 @@ public partial class NotepadPage
         doc.OmitBom = false;
         doc.FormatModified = true;
         Docs.NotifyChanged();
-        ShowInfo($"“{doc.Name}” will be saved as {encoding.Description()} the next time you save it.", InfoKind.Info, autoDismiss: true);
+        ShowInfo($"“{doc.DisplayName}” will be saved as {encoding.Description()} the next time you save it.", InfoKind.Info, autoDismiss: true);
     }
 
     private void SetLineEnding(NotepadDocument doc, LineEnding ending)
@@ -1291,7 +1313,7 @@ public partial class NotepadPage
         await SyncModifiedAsync();
         if (doc.IsModified)
         {
-            var answer = await AskAsync("Reopen with encoding", $"Reopening “{doc.Name}” discards your unsaved changes. Continue?",
+            var answer = await AskAsync("Reopen with encoding", $"Reopening “{doc.DisplayName}” discards your unsaved changes. Continue?",
                 new DialogButton("reopen", "Reopen"), new DialogButton(DialogRequest.Cancel, "Cancel", true));
             if (answer != "reopen") return;
         }
@@ -1299,7 +1321,7 @@ public partial class NotepadPage
         var result = await Files.ReadSourceAsync(doc.Id);
         if (!result.Ok || result.Bytes is null)
         {
-            ShowInfo($"“{doc.Name}” couldn't be read again: {result.Message}", InfoKind.Error);
+            ShowInfo($"“{doc.DisplayName}” couldn't be read again: {result.Message}", InfoKind.Error);
             return;
         }
 
@@ -1336,7 +1358,7 @@ public partial class NotepadPage
         if (info is null || info.LastModified <= known || doc.DismissedExternalChange == info.LastModified) return;
 
         doc.DismissedExternalChange = info.LastModified;
-        ShowInfo($"“{doc.Name}” was changed by another program.", InfoKind.Warning, actions:
+        ShowInfo($"“{doc.DisplayName}” was changed by another program.", InfoKind.Warning, actions:
         [
             new InfoAction("Reload", () => ReloadFromDiskAsync(doc)),
             new InfoAction("Keep my version", () => Task.CompletedTask),
@@ -1350,7 +1372,7 @@ public partial class NotepadPage
         await SyncModifiedAsync();
         if (doc.IsModified)
         {
-            var answer = await AskAsync("Reload", $"Reloading “{doc.Name}” discards your unsaved changes. Continue?",
+            var answer = await AskAsync("Reload", $"Reloading “{doc.DisplayName}” discards your unsaved changes. Continue?",
                 new DialogButton("reload", "Reload"), new DialogButton(DialogRequest.Cancel, "Cancel", true));
             if (answer != "reload") return;
         }
@@ -1358,7 +1380,7 @@ public partial class NotepadPage
         var result = await Files.ReadSourceAsync(doc.Id);
         if (!result.Ok || result.Bytes is null)
         {
-            ShowInfo($"“{doc.Name}” couldn't be read: {result.Message}", InfoKind.Error);
+            ShowInfo($"“{doc.DisplayName}” couldn't be read: {result.Message}", InfoKind.Error);
             return;
         }
 
@@ -1629,7 +1651,7 @@ public partial class NotepadPage
 
     private async Task<SaveChangesDialog.SaveChoice> AskSaveChangesAsync(NotepadDocument doc)
     {
-        var request = saveChanges = new SaveChangesRequest(doc.Name);
+        var request = saveChanges = new SaveChangesRequest(doc.DisplayName);
         StateHasChanged();
         var choice = await request.Completion.Task;
         saveChanges = null;

@@ -21,6 +21,8 @@ public sealed class DocumentSnapshot
     public string Id { get; set; } = "";
     public string Name { get; set; } = "";
     public bool IsUntitled { get; set; }
+    public bool HasCustomName { get; set; }
+    public string? ContentTitle { get; set; }
     public bool HasFileHandle { get; set; }
     public bool TextModified { get; set; }
     public bool FormatModified { get; set; }

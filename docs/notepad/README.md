@@ -11,6 +11,8 @@ device, and nothing is uploaded.
 - **Tabs.** Each tab keeps its own text, caret, scroll position, undo history, encoding and line ending.
   You can reorder tabs (drag, context menu or Ctrl+Shift+←/→), rename untitled tabs, close other or all
   tabs, and reopen closed tabs (Ctrl+Shift+T). Unsaved tabs show a dot.
+  Until it is saved, an untitled tab is named after the first words of its text, without formatting,
+  and Save As suggests that name.
 - **Files.**
   - **Open, Save, Save As and Save all.** These use the File System Access API where the browser has it.
     Elsewhere, Open uses a file chooser and Save downloads a copy; the menu then says "Save (download)",

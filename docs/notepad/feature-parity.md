@@ -85,6 +85,7 @@ tests (`tests/e2e`), or both.
 | Separate state per tab | ✅ | Text, caret, scroll, undo, encoding, line ending |
 | Reorder | ✅ | Drag, context menu, Ctrl+Shift+←/→ on a focused tab |
 | Rename untitled tabs | ✅ | Double-click or F2. Invalid file name characters are rejected |
+| Temporary name from the text | ✅ | Until it is saved, an untitled tab is named after the first words of its first non-blank line (up to 40 characters). Markdown-style marks (`#`, `-`, `>`, `1.`, `*`, `_`, backticks) and characters not allowed in file names are left out. Save As suggests that name plus `.txt`. Renaming a tab keeps the chosen name |
 | Close other tabs / close all | ✅ | |
 | Reopen closed tab (Ctrl+Shift+T) | ✅ | Last 10 tabs. From the File menu or the tab context menu where the browser keeps Ctrl+Shift+T |
 | Modified indicator | ✅ | A dot, and "unsaved changes" in the tab's accessible name |

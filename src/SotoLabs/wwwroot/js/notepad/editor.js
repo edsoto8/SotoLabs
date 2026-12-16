@@ -213,6 +213,8 @@ function addDocument(id, name, text, modified, view) {
         viewTimer: 0,
         modifiedFrame: 0,
         lineCache: null,
+        firstLine: firstLineOf(text),
+        firstLineTimer: 0,
         lastValue: text,
         beforeSel: null,
         composition: null,
@@ -311,6 +313,7 @@ export async function closeDocument(id, keep) {
     if (!doc) return;
     clearTimeout(doc.textTimer);
     clearTimeout(doc.viewTimer);
+    clearTimeout(doc.firstLineTimer);
     settleModified(doc);
     if (state.highlight?.id === id) clearHighlight();
     const text = doc.ta.value;
@@ -421,7 +424,42 @@ function afterChange(doc) {
     if (state.highlight?.id === doc.id) clearHighlight();
     scheduleModifiedCheck(doc);
     schedulePersistText(doc);
+    scheduleFirstLine(doc);
     if (doc.id === state.activeId) scheduleStatus();
+}
+
+// ---- First line (temporary names for untitled tabs) ------------------------------------
+// .NET turns the first non-blank line into a tab name (DocumentTitle). Only the start of the
+// text is read, and changes are batched, so this costs nothing noticeable in large documents.
+
+const FIRST_LINE_SCAN = 4000;
+const FIRST_LINE_MAX = 200;
+
+function firstLineOf(text) {
+    const head = text.length > FIRST_LINE_SCAN ? text.slice(0, FIRST_LINE_SCAN) : text;
+    const match = /^[^\S\n]*\S[^\n]*/m.exec(head);
+    return match ? match[0].trim().slice(0, FIRST_LINE_MAX) : "";
+}
+
+function scheduleFirstLine(doc) {
+    if (doc.firstLineTimer) return;
+    doc.firstLineTimer = setTimeout(() => {
+        doc.firstLineTimer = 0;
+        reportFirstLine(doc, false);
+    }, 150);
+}
+
+function reportFirstLine(doc, force) {
+    if (!state.docs.has(doc.id)) return;
+    const line = firstLineOf(doc.ta.value);
+    if (!force && line === doc.firstLine) return;
+    doc.firstLine = line;
+    state.dotnet?.invokeMethodAsync("OnFirstLineChanged", doc.id, line);
+}
+
+// Sends every document's first line (after restoring a session or reopening a tab).
+export function reportFirstLines() {
+    for (const doc of state.docs.values()) reportFirstLine(doc, true);
 }
 
 // ---- Undo history -----------------------------------------------------------------------
