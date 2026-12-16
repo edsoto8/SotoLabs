@@ -24,6 +24,21 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: src/CsvExplorer/package-lock.json
+
+      # CSV Explorer is a separate front-end; its build is written into the Blazor
+      # app's wwwroot/apps/csv-explorer, so it must run before dotnet publish.
+      - name: Build CSV Explorer
+        working-directory: src/CsvExplorer
+        run: |
+          npm ci
+          npm test
+          npm run build
+
       - name: Publish
         run: dotnet publish src/SotoLabs/SotoLabs.csproj -c Release -o release
 
