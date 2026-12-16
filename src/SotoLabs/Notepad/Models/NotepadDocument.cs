@@ -17,6 +17,21 @@ public sealed class NotepadDocument
     /// <summary>True until the document is saved or was opened from a file.</summary>
     public bool IsUntitled { get; set; } = true;
 
+    /// <summary>The user renamed this untitled tab, so its name no longer follows the text.</summary>
+    public bool HasCustomName { get; set; }
+
+    /// <summary>
+    /// Temporary name taken from the first words of the text (see <c>DocumentTitle</c>), or null.
+    /// Used only while the document is untitled and not renamed.
+    /// </summary>
+    public string? ContentTitle { get; set; }
+
+    /// <summary>True while the tab is named after its text rather than a file or a chosen name.</summary>
+    public bool UsesContentTitle => IsUntitled && !HasCustomName && !string.IsNullOrEmpty(ContentTitle);
+
+    /// <summary>The name shown to the user: the file name, a chosen name, or the first words of the text.</summary>
+    public string DisplayName => UsesContentTitle ? ContentTitle! : Name;
+
     /// <summary>True when the browser holds a writable file handle (File System Access API).</summary>
     public bool HasFileHandle { get; set; }
 
@@ -53,14 +68,18 @@ public sealed class NotepadDocument
     /// <summary>Last-modified value for which the user already answered an external-change prompt.</summary>
     public long? DismissedExternalChange { get; set; }
 
-    /// <summary>Name suggested by Save As.</summary>
-    public string SuggestedFileName => Name.Contains('.') ? Name : Name + ".txt";
+    /// <summary>Name suggested by Save As. A name taken from the text always gets ".txt".</summary>
+    public string SuggestedFileName => UsesContentTitle
+        ? ContentTitle + ".txt"
+        : Name.Contains('.') ? Name : Name + ".txt";
 
     public DocumentSnapshot ToSnapshot() => new()
     {
         Id = Id,
         Name = Name,
         IsUntitled = IsUntitled,
+        HasCustomName = HasCustomName,
+        ContentTitle = ContentTitle,
         HasFileHandle = HasFileHandle,
         TextModified = TextModified,
         FormatModified = FormatModified,
@@ -77,6 +96,8 @@ public sealed class NotepadDocument
         Id = s.Id,
         Name = string.IsNullOrWhiteSpace(s.Name) ? UntitledName : s.Name,
         IsUntitled = s.IsUntitled,
+        HasCustomName = s.HasCustomName,
+        ContentTitle = string.IsNullOrWhiteSpace(s.ContentTitle) ? null : s.ContentTitle,
         HasFileHandle = s.HasFileHandle,
         TextModified = s.TextModified,
         FormatModified = s.FormatModified,

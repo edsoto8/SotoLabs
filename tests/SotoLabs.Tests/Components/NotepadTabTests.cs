@@ -49,6 +49,15 @@ public class NotepadTabTests : NotepadTestContext
     }
 
     [Fact]
+    public void Untitled_tab_is_named_after_its_first_words()
+    {
+        var doc = new NotepadDocument { ContentTitle = "Shopping list", TextModified = true };
+        var cut = RenderTab(doc);
+        Assert.Equal("Shopping list", cut.Find(".np-tab-name").TextContent);
+        Assert.Equal("Shopping list, unsaved changes", cut.Find("[role=tab]").GetAttribute("aria-label"));
+    }
+
+    [Fact]
     public void Close_button_is_a_pointer_shortcut_outside_the_accessibility_tree()
     {
         var cut = RenderTab(new NotepadDocument { Name = "a.txt" });

@@ -90,6 +90,9 @@ public sealed class EditorInteropService(IJSRuntime js) : IAsyncDisposable
 
     public ValueTask RenameDocumentAsync(string id, string name) => Module.InvokeVoidAsync("renameDocument", id, name);
 
+    /// <summary>Asks the editor to report every document's first line again (see OnFirstLineChanged).</summary>
+    public ValueTask ReportFirstLinesAsync() => Module.InvokeVoidAsync("reportFirstLines");
+
     public ValueTask<bool> ActivateAsync(string id, bool focus) => Module.InvokeAsync<bool>("activate", id, focus);
 
     public ValueTask CloseDocumentAsync(string id, bool keepForReopen)

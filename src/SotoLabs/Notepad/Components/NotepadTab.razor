@@ -2,7 +2,7 @@
 
 <div class="np-tab @(IsActive ? "np-active" : "")" role="tab" id="np-tab-@Document.Id" data-tab-id="@Document.Id"
      aria-selected="@(IsActive ? "true" : "false")" aria-controls="np-editor-panel"
-     aria-label="@(Document.IsModified ? $"{Document.Name}, unsaved changes" : Document.Name)" aria-keyshortcuts="Delete Control+W F2"
+     aria-label="@(Document.IsModified ? $"{Document.DisplayName}, unsaved changes" : Document.DisplayName)" aria-keyshortcuts="Delete Control+W F2"
      tabindex="@(IsActive ? 0 : -1)" draggable="true" title="@Tooltip"
      @onclick="() => OnActivate.InvokeAsync(Document.Id)"
      @onmouseup="OnMouseUp"
@@ -10,7 +10,7 @@
      @oncontextmenu="e => OnContextMenu.InvokeAsync((Document.Id, e.ClientX, e.ClientY))" @oncontextmenu:preventDefault="true"
      @onkeydown="e => OnKey.InvokeAsync((Document.Id, e))">
     <svg class="np-tab-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M4 1.5h5.3L13 5.2V14a.5.5 0 0 1-.5.5h-8.5A.5.5 0 0 1 3.5 14V2a.5.5 0 0 1 .5-.5Zm5 .9V5.5h3.1M5.5 8h5M5.5 10h5M5.5 12h3" stroke="currentColor" stroke-width="0.9" fill-opacity="0"/></svg>
-    <span class="np-tab-name">@Document.Name</span>
+    <span class="np-tab-name">@Document.DisplayName</span>
     @if (Document.IsModified)
     {
         <span class="np-tab-dot" aria-hidden="true" title="Unsaved changes">●</span>
@@ -32,7 +32,7 @@
     [Parameter] public EventCallback<(string Id, double X, double Y)> OnContextMenu { get; set; }
     [Parameter] public EventCallback<(string Id, KeyboardEventArgs Args)> OnKey { get; set; }
 
-    private string Tooltip => Document.Name + (Document.IsModified ? " (unsaved changes)" : "") +
+    private string Tooltip => Document.DisplayName + (Document.IsModified ? " (unsaved changes)" : "") +
                               (Document.HasFileHandle ? "" : Document.IsUntitled ? " — not saved yet" : "");
 
     // Middle-click closes the tab (on release, like Windows).

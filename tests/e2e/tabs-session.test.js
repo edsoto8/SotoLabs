@@ -15,6 +15,14 @@ async function reload(page) {
     await h.settle(page, 300);
 }
 
+/** Waits for the tab names (an untitled tab's name follows its text after a short delay). */
+async function namesAre(page, expected) {
+    await page.waitForFunction(
+        want => JSON.stringify([...document.querySelectorAll(".np-tab-name")].map(e => e.textContent.trim())) === want,
+        JSON.stringify(expected), { timeout: 5000 }).catch(() => {});
+    assert.deepEqual(await names(page), expected);
+}
+
 /** Waits until the debounced session save has run (metadata 400 ms, text 800 ms). */
 const persisted = page => h.settle(page, 1200);
 
@@ -25,8 +33,8 @@ test("tabs keep their own text, caret and undo history; Ctrl+Tab and Alt+PageDow
     await page.locator(".np-tab").nth(1).waitFor();
     await page.keyboard.type("second");
     await page.keyboard.press("Home");
-    // Like Windows 11 Notepad, every new tab is called "Untitled".
-    assert.deepEqual(await names(page), ["Untitled", "Untitled"]);
+    // Until a tab is saved, it is named after the first words of its text.
+    await namesAre(page, ["first tab", "second"]);
 
     await page.keyboard.press("Control+Tab");
     await h.settle(page);
@@ -74,7 +82,7 @@ test("closing a modified tab asks to save; a keystroke right before Ctrl+W is no
 
     // Reopen closed tab brings the text back, still unsaved.
     await page.keyboard.press("Control+Shift+t");
-    await page.locator(".np-tab", { hasText: "Untitled" }).nth(0).waitFor();
+    await page.locator(".np-tab", { hasText: "x" }).waitFor();
     await h.settle(page, 300);
     assert.equal(await h.value(page), "x");
     assert.equal(await dots(page), 1);
@@ -151,14 +159,14 @@ test("session recovery restores tabs, unsaved text, order, active tab, caret and
     await page.keyboard.type("closed later");
     await page.keyboard.press("Control+w");
     await h.dialogButton(page, "Don't save");
-    await page.locator(".np-tab", { hasText: "Untitled" }).first().click();
+    await page.locator(".np-tab", { hasText: "draft one" }).click();
     await h.editor(page).press("Control+Home");
     await page.keyboard.press("ArrowDown");
     await persisted(page);
 
     await reload(page);
-    assert.deepEqual(await names(page), ["saved.txt", "Untitled"]);
-    assert.equal(await activeName(page), "Untitled");
+    assert.deepEqual(await names(page), ["saved.txt", "draft one"]);
+    assert.equal(await activeName(page), "draft one");
     assert.equal(await h.value(page), "draft one\nline two");
     assert.match(await h.status(page).innerText(), /Ln 2, Col 1/);
     assert.equal(await dots(page), 1, "the untitled draft is still unsaved; the file is not");
@@ -203,7 +211,7 @@ test("leaving Notepad within the site and coming back keeps the same session", a
     await h.editor(page).waitFor();
     await h.settle(page, 500);
     assert.ok(!page.url().includes("window="), `same session, not a new window: ${page.url()}`);
-    assert.deepEqual(await names(page), ["Untitled"]);
+    assert.deepEqual(await names(page), ["survives navigation"]);
     assert.equal(await h.value(page), "survives navigation");
 
     // And after a full reload as well.
@@ -322,5 +330,58 @@ test("when browser storage is unavailable the app still works and says recovery 
     await page.locator(".np-infobar", { hasText: "Session recovery is unavailable" }).waitFor();
     await page.keyboard.type("still works");
     assert.equal(await h.value(page), "still works");
+    await context.close();
+});
+
+test("an untitled tab is named after its first words until it is saved", async () => {
+    const { page, context } = await h.openNotepad();
+    assert.deepEqual(await names(page), ["Untitled"]);
+
+    // Blank lines are skipped and Markdown-style formatting is left out.
+    await page.keyboard.type("\n  # Shopping *list*: milk/eggs?\nsecond line");
+    await namesAre(page, ["Shopping list milk eggs"]);
+    await page.waitForFunction(() => document.title === "*Shopping list milk eggs - Notepad");
+
+    // The name follows the first line as it changes, and falls back when the text is cleared.
+    await h.editor(page).press("Control+Home");
+    await page.keyboard.press("Shift+ArrowDown");
+    await page.keyboard.press("Shift+End");
+    await page.keyboard.type("Groceries");
+    await namesAre(page, ["Groceries"]);
+    await page.keyboard.press("Control+a");
+    await page.keyboard.press("Delete");
+    await namesAre(page, ["Untitled"]);
+    await page.keyboard.type("Trip plan for June, with a lot of extra words after the limit");
+    await namesAre(page, ["Trip plan for June, with a lot of extra"]);
+
+    // It survives a reload.
+    await persisted(page);
+    await reload(page);
+    await namesAre(page, ["Trip plan for June, with a lot of extra"]);
+
+    // A name chosen with Rename wins over the text.
+    await page.keyboard.press("Control+n");
+    await page.keyboard.type("Some idea");
+    await namesAre(page, ["Trip plan for June, with a lot of extra", "Some idea"]);
+    await page.locator(".np-tab").nth(1).dblclick();
+    await page.locator("#np-rename-input").fill("Mine");
+    await page.keyboard.press("Enter");
+    await namesAre(page, ["Trip plan for June, with a lot of extra", "Mine"]);
+    await h.editor(page).press("End");
+    await page.keyboard.type(" changed");
+    await h.settle(page, 400);
+    assert.deepEqual(await names(page), ["Trip plan for June, with a lot of extra", "Mine"]);
+
+    // Saving suggests the temporary name; afterwards the tab shows the real file name.
+    await page.locator(".np-tab").nth(0).click();
+    await page.keyboard.press("Control+s");
+    const saved = "Trip plan for June, with a lot of extra.txt";
+    await page.waitForFunction(n => window.__fs.get(n) !== null, saved);
+    await namesAre(page, [saved, "Mine"]);
+    await page.waitForFunction(n => document.title === n + " - Notepad", saved);
+    await h.editor(page).press("Control+Home");
+    await page.keyboard.type("New first line\n");
+    await h.settle(page, 400);
+    assert.deepEqual(await names(page), [saved, "Mine"], "saved files keep their file name");
     await context.close();
 });
