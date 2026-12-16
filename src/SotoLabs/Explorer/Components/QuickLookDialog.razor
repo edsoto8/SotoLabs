@@ -1,0 +1,81 @@
+@* Quick Look: a large modal preview of the focused file. Space, Escape and the arrow keys are
+   routed here by the page's keyboard system (commands in the "quicklook" region), which calls
+   OnClose / OnNext / OnPrevious; this component deliberately has no key handlers of its own. *@
+
+<div class="ql-backdrop" @onclick="OnBackdropClick">
+    <div class="ql-dialog" role="dialog" aria-modal="true" aria-label="@($"Quick Look: {Entry?.Name}")"
+         data-region="quicklook" tabindex="-1" @ref="dialog" @onclick:stopPropagation="true">
+        <div class="ql-bar">
+            <span class="ql-title">Quick Look</span>
+            @if (Count > 0)
+            {
+                <span class="ql-position" data-ql-position>@Position of @Count</span>
+            }
+            <span class="ql-spacer"></span>
+            <button type="button" class="ql-btn" title="Previous file (↑ or ←)" aria-label="Previous file"
+                    disabled="@(Count <= 1)" @onclick="OnPrevious">
+                <Icon Name="back" Size="14" />
+            </button>
+            <button type="button" class="ql-btn" title="Next file (↓ or →)" aria-label="Next file"
+                    disabled="@(Count <= 1)" @onclick="OnNext">
+                <Icon Name="forward" Size="14" />
+            </button>
+            <button type="button" class="ql-btn" title="Close (Space or Escape)" aria-label="Close Quick Look" @onclick="OnClose">
+                <Icon Name="close" Size="14" />
+            </button>
+        </div>
+        <div class="ql-body">
+            <FilePreview @ref="preview" Entry="Entry" Settings="Settings" RootName="@RootName" Large="true" PdfSupported="PdfSupported"
+                         OnOpenInNotepad="OnOpenInNotepad" OnDownload="OnDownload" OnShowProperties="OnShowProperties" />
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public FileEntry? Entry { get; set; }
+    [Parameter] public ExplorerSettings Settings { get; set; } = new();
+    [Parameter] public string RootName { get; set; } = "";
+
+    /// <summary>1-based position of the entry in the list being browsed.</summary>
+    [Parameter] public int Position { get; set; }
+
+    [Parameter] public int Count { get; set; }
+    [Parameter] public bool PdfSupported { get; set; } = true;
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback OnNext { get; set; }
+    [Parameter] public EventCallback OnPrevious { get; set; }
+    [Parameter] public EventCallback<FileEntry> OnOpenInNotepad { get; set; }
+    [Parameter] public EventCallback<FileEntry> OnDownload { get; set; }
+    [Parameter] public EventCallback<FileEntry> OnShowProperties { get; set; }
+
+    private ElementReference dialog;
+    private FilePreview? preview;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await FocusAsync();
+    }
+
+    /// <summary>Focuses the dialog so its keyboard context ("quicklook") is active.</summary>
+    public async Task FocusAsync()
+    {
+        try
+        {
+            await dialog.FocusAsync();
+        }
+        catch (InvalidOperationException)
+        {
+        }
+        catch (JSException)
+        {
+        }
+    }
+
+    public Task OpenFindAsync() => preview?.OpenFindAsync() ?? Task.CompletedTask;
+
+    public Task ZoomAsync(int delta) => preview?.ZoomAsync(delta) ?? Task.CompletedTask;
+
+    public Task CopyTextAsync() => preview?.CopyTextAsync() ?? Task.CompletedTask;
+
+    private Task OnBackdropClick() => OnClose.InvokeAsync();
+}
