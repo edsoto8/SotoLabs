@@ -67,6 +67,32 @@
         };
     }
 
+    // Like a real browser, reading through a handle fails with NotAllowedError while read permission
+    // isn't granted (state.permission "prompt" or "denied"). Fixture building below uses the
+    // original methods and is unaffected.
+    const notAllowed = () => new DOMException("The request is not allowed by the user agent or the platform in the current context.", "NotAllowedError");
+    const readable = () => state.permission === "granted";
+    for (const name of ["entries", "values", "keys"]) {
+        const iterate = DirProto[name];
+        if (!iterate) continue;
+        DirProto[name] = function (...args) {
+            if (readable()) return iterate.apply(this, args);
+            return {
+                next: () => Promise.reject(notAllowed()),
+                return: async () => ({ done: true, value: undefined }),
+                [Symbol.asyncIterator]() { return this; },
+            };
+        };
+    }
+    for (const [proto, name] of [[DirProto, "getFileHandle"], [DirProto, "getDirectoryHandle"], [FileProto, "getFile"]]) {
+        const read = proto?.[name];
+        if (!read) continue;
+        proto[name] = function (...args) {
+            if (!readable() && !args[1]?.create) return Promise.reject(notAllowed());
+            return read.apply(this, args);
+        };
+    }
+
     async function writeFile(dir, name, content, lastModified) {
         const handle = await original.getFileHandle.call(dir, name, { create: true });
         const w = await original.createWritable.call(handle);
