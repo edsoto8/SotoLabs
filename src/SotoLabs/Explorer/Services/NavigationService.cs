@@ -347,6 +347,9 @@ public sealed class NavigationService(IReadOnlyFileSystem fs)
 
     public int CachedListings => cache.Count;
 
+    /// <summary>Folder listings read this session (used by Quick Open for unindexed locations).</summary>
+    public IEnumerable<DirectoryListing> Listings => cache.Values;
+
     private void Store(DirectoryListing listing)
     {
         var key = Key(listing.RootId, listing.Path);

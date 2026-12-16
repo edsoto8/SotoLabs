@@ -38,15 +38,61 @@ public sealed class KeyboardShortcutService
         foreach (var command in commands)
         {
             if (command.Vim && !vimMode) continue;
+            var custom = overrides.ContainsKey(command.Id);
             foreach (var combo in KeysFor(command, overrides, isMac))
             {
                 var normalized = ForPlatform(Normalize(combo), isMac);
                 if (normalized is null) continue;
+                // Default Vim-style keys (bare letters, "/" and sequences) only apply in Vim mode so
+                // they never steal type-to-find; keys the user assigned always apply.
+                if (!vimMode && !custom && IsVimCombo(normalized)) continue;
                 bindings.Add(new KeyBinding(normalized, command.Id, command.Context, command.AllowInInputs));
             }
         }
 
         return bindings;
+    }
+
+    /// <summary>
+    /// The combo for a key event, matching keys.js <c>comboOf</c>: Ctrl (⌘ on macOS) is "mod",
+    /// Alt/Option letters and digits use the physical key, Shift is dropped for symbols.
+    /// Returns null for a lone modifier.
+    /// </summary>
+    public static string? FromKeyEvent(string key, string? code, bool ctrl, bool alt, bool shift, bool meta, bool isMac)
+    {
+        if (key is "Shift" or "Control" or "Alt" or "Meta" or "AltGraph" or "Dead" or "Unidentified" || key.Length == 0) return null;
+        var parts = new List<string>();
+        var mod = isMac ? meta : ctrl;
+        if (mod) parts.Add("mod");
+        if (isMac && ctrl) parts.Add("ctrl");
+        if (alt) parts.Add("alt");
+        code ??= "";
+        if ((alt || mod) && (code.StartsWith("Key", StringComparison.Ordinal) || code.StartsWith("Digit", StringComparison.Ordinal))
+            && !(key.Length == 1 && char.IsAsciiLetterOrDigit(key[0])))
+        {
+            key = code.StartsWith("Key", StringComparison.Ordinal) ? code[3..] : code[5..];
+        }
+
+        key = key switch
+        {
+            " " or "Spacebar" => "space",
+            "Esc" => "escape",
+            _ => key,
+        };
+        key = key.ToLowerInvariant();
+        var symbol = key.Length == 1 && !char.IsLetterOrDigit(key[0]);
+        if (shift && !symbol) parts.Add("shift");
+        parts.Add(key);
+        return Normalize(string.Join('+', parts));
+    }
+
+    /// <summary>A bare letter, Shift+letter, "/" or a key sequence such as "g g".</summary>
+    public static bool IsVimCombo(string normalized)
+    {
+        if (normalized.Contains(' ')) return true;
+        if (normalized == "/") return true;
+        var key = normalized.StartsWith("shift+", StringComparison.Ordinal) ? normalized[6..] : normalized;
+        return key.Length == 1 && char.IsLetter(key[0]);
     }
 
     public static IReadOnlyList<string> KeysFor(ExplorerCommand command, IReadOnlyDictionary<string, List<string>> overrides, bool isMac) =>
@@ -149,7 +195,11 @@ public sealed class KeyboardShortcutService
 
     private static string FormatStep(string step, bool isMac)
     {
-        var parts = step.EndsWith("++") ? [.. step[..^2].Split('+', StringSplitOptions.RemoveEmptyEntries), "+"] : step.Split('+');
+        // A trailing "+" is the plus key itself ("+", "mod++"); otherwise "+" separates modifiers.
+        string[] parts = step.EndsWith('+')
+            ? [.. step[..^1].Split('+', StringSplitOptions.RemoveEmptyEntries), "+"]
+            : step.Split('+', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0) return step;
         var key = parts[^1];
         var mods = parts[..^1];
         var keyText = key switch

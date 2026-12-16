@@ -1,0 +1,138 @@
+@* Folder analysis: on demand, cancellable, and explicit about what it could not read. *@
+
+<SxDialog Title="@($"Analysis — {Title}")" Icon="chart" Width="min(900px, 96vw)" OnClose="OnClose">
+    <div class="sx-analysis" role="region" aria-live="polite">
+        <div class="sx-analysis-head">
+            <span class="@(Run.IsRunning ? "sx-running" : Run.IsComplete ? "" : "sx-warn-text")">@Run.StatusText</span>
+            <span class="sx-fill"></span>
+            @if (Run.IsRunning)
+            {
+                <button type="button" class="sx-btn" data-autofocus @onclick="() => OnCancel?.Invoke()">Stop</button>
+            }
+            else
+            {
+                <button type="button" class="sx-btn" data-autofocus @onclick="OnClose">Close</button>
+            }
+        </div>
+        <div class="sx-stats">
+            <div><strong>@Run.Files.ToString("N0")</strong> files</div>
+            <div><strong>@Run.Folders.ToString("N0")</strong> folders</div>
+            <div><strong>@Format.Size(Run.TotalBytes)</strong> total</div>
+            <div><strong>@Run.EmptyDirectories.Count.ToString("N0")</strong> empty folders</div>
+        </div>
+        @if (Run.Excluded > 0 || Run.Errors > 0 || Run.FilesWithoutSize > 0)
+        {
+            <p class="sx-hint">
+                @if (Run.Excluded > 0)
+                {
+                    <span>@Run.Excluded.ToString("N0") excluded folders not counted (@string.Join(", ", Run.Exclusions)). </span>
+                }
+                @if (Run.Errors > 0)
+                {
+                    <span class="sx-warn-text">@Run.Errors.ToString("N0") items could not be read@(Run.ErrorPaths.Count > 0 ? ": " + string.Join(", ", Run.ErrorPaths.Take(3)) : ""). </span>
+                }
+                @if (Run.FilesWithoutSize > 0)
+                {
+                    <span>@Run.FilesWithoutSize.ToString("N0") files had no readable size. </span>
+                }
+                Totals therefore cover only what was read.
+            </p>
+        }
+
+        <div class="sx-analysis-grid">
+            <section>
+                <h3>Largest files</h3>
+                <ol class="sx-analysis-list">
+                    @foreach (var f in Run.LargestFiles.Take(15))
+                    {
+                        <li><button type="button" class="sx-link" title="@f.Path" @onclick="() => OnReveal.InvokeAsync(new RevealTarget(f.Path, false))">@f.Name</button><span class="sx-num">@Format.Size(f.Size)</span></li>
+                    }
+                </ol>
+            </section>
+            <section>
+                <h3>Largest folders</h3>
+                <ol class="sx-analysis-list">
+                    @foreach (var d in Run.LargestFolders.Take(15))
+                    {
+                        <li>
+                            @if (d.IsFilesHere)
+                            {
+                                <span>(files directly here)</span>
+                            }
+                            else
+                            {
+                                <button type="button" class="sx-link" title="@d.Path" @onclick="() => OnReveal.InvokeAsync(new RevealTarget(d.Path, true))">@d.Name</button>
+                            }
+                            <span class="sx-num">@Format.Size(d.Bytes) · @d.Files.ToString("N0") files</span>
+                        </li>
+                    }
+                </ol>
+            </section>
+            <section>
+                <h3>File types</h3>
+                <table class="sx-table">
+                    <tbody>
+                        @foreach (var x in Run.Extensions.Take(15))
+                        {
+                            <tr><td>@(x.Extension.Length == 0 ? "(none)" : "." + x.Extension)</td><td class="sx-num">@x.Count.ToString("N0")</td><td class="sx-num">@Format.Size(x.Bytes)</td></tr>
+                        }
+                    </tbody>
+                </table>
+            </section>
+            <section>
+                <h3>Recently modified</h3>
+                <ol class="sx-analysis-list">
+                    @foreach (var f in Run.RecentFiles.Take(15))
+                    {
+                        <li><button type="button" class="sx-link" title="@f.Path" @onclick="() => OnReveal.InvokeAsync(new RevealTarget(f.Path, false))">@f.Name</button><span class="sx-num">@Format.Date(f.ModifiedMs)</span></li>
+                    }
+                </ol>
+            </section>
+            <section>
+                <h3>Files with the same name</h3>
+                <p class="sx-hint">Same name only — contents were not compared, so these are not confirmed duplicates.</p>
+                <ul class="sx-analysis-list">
+                    @foreach (var g in Run.SameNameGroups.Take(12))
+                    {
+                        <li>
+                            <details>
+                                <summary>@g.Name <span class="sx-muted">× @g.Count</span></summary>
+                                <ul>
+                                    @foreach (var p in g.Paths.Take(20))
+                                    {
+                                        <li><button type="button" class="sx-link" @onclick="() => OnReveal.InvokeAsync(new RevealTarget(p, false))">@p</button></li>
+                                    }
+                                </ul>
+                            </details>
+                        </li>
+                    }
+                </ul>
+            </section>
+            <section>
+                <h3>Empty folders</h3>
+                <ul class="sx-analysis-list">
+                    @foreach (var p in Run.EmptyDirectories.Take(15))
+                    {
+                        <li><button type="button" class="sx-link" @onclick="() => OnReveal.InvokeAsync(new RevealTarget(p, true))">@(p.Length == 0 ? "(this folder)" : p)</button></li>
+                    }
+                    @if (Run.EmptyDirectories.Count > 15)
+                    {
+                        <li class="sx-muted">… and @(Run.EmptyDirectories.Count - 15) more</li>
+                    }
+                </ul>
+            </section>
+        </div>
+    </div>
+</SxDialog>
+
+@code {
+    [Parameter, EditorRequired] public AnalysisRun Run { get; set; } = default!;
+    [Parameter] public string RootName { get; set; } = "";
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public Action? OnCancel { get; set; }
+    [Parameter] public EventCallback<RevealTarget> OnReveal { get; set; }
+
+    public sealed record RevealTarget(string Path, bool IsDirectory);
+
+    private string Title => Run.Path.Length == 0 ? RootName : EntryPath.Name(Run.Path);
+}

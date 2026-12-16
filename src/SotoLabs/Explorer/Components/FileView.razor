@@ -177,7 +177,7 @@
             if (Mode != ViewMode.Details) return "";
             var cols = VisibleColumns.ToList();
             var vars = string.Concat(cols.Select(c => $"--sx-col-{c.Column}:{c.Width}px;"));
-            return vars + "--sx-cols:" + string.Join(' ', cols.Select(c => $"var(--sx-col-{c.Column})")) + ";";
+            return vars + "--sx-cols:" + string.Join(' ', cols.Select(c => c.Column == ListColumn.Name ? "minmax(var(--sx-col-Name), 1fr)" : $"var(--sx-col-{c.Column})")) + ";";
         }
     }
 

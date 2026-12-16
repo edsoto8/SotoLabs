@@ -42,7 +42,7 @@ public sealed class ColumnSetting
 
     public static List<ColumnSetting> Defaults() =>
     [
-        new() { Column = ListColumn.Name, Width = 320 },
+        new() { Column = ListColumn.Name, Width = 240 },
         new() { Column = ListColumn.Modified, Width = 150 },
         new() { Column = ListColumn.Type, Width = 140 },
         new() { Column = ListColumn.Size, Width = 90 },

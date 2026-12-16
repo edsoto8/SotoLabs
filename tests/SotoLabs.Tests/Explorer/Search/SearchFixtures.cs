@@ -50,8 +50,11 @@ internal sealed class GatedFileSystem(IReadOnlyFileSystem inner) : IReadOnlyFile
 
     public void Release() => gate.TrySetResult();
 
-    public Task<DirectoryListing> ListAsync(string rootId, string path, CancellationToken cancellationToken = default) =>
-        inner.ListAsync(rootId, path, cancellationToken);
+    public async Task<DirectoryListing> ListAsync(string rootId, string path, CancellationToken cancellationToken = default)
+    {
+        await gate.Task.WaitAsync(cancellationToken);
+        return await inner.ListAsync(rootId, path, cancellationToken);
+    }
 
     public Task<bool> LoadMetadataAsync(DirectoryListing listing, int start, int count, CancellationToken cancellationToken = default) =>
         inner.LoadMetadataAsync(listing, start, count, cancellationToken);

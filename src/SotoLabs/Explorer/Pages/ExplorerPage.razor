@@ -1,0 +1,740 @@
+@page "/explorer"
+@layout FullscreenLayout
+
+<PageTitle>@PageTitleText</PageTitle>
+<HeadContent>
+    <link rel="stylesheet" href="css/explorer.css" />
+</HeadContent>
+
+<div class="sx-app @(IsDark ? "sx-dark" : "sx-light") sx-density-@S.Density.ToString().ToLowerInvariant() @(fullscreen ? "sx-fullscreen" : "")"
+     @ref="root" tabindex="-1" style="@AppStyle">
+
+    @* ---------- toolbar ---------- *@
+    <header class="sx-toolbar" role="toolbar" aria-label="Navigation and search">
+        <div class="sx-nav-buttons">
+            <button type="button" class="sx-icon-btn" title="@Tip("Back", "nav.back")" aria-label="Back" disabled="@(!Pane.History.CanGoBack)" @onclick="BackAsync">
+                <Icon Name="back" />
+            </button>
+            <button type="button" class="sx-icon-btn" title="@Tip("Forward", "nav.forward")" aria-label="Forward" disabled="@(!Pane.History.CanGoForward)" @onclick="ForwardAsync">
+                <Icon Name="forward" />
+            </button>
+            <button type="button" class="sx-icon-btn" title="@Tip("Up to parent folder", "nav.up")" aria-label="Up" disabled="@Pane.Location.IsEmpty" @onclick="UpAsync">
+                <Icon Name="up" />
+            </button>
+            <button type="button" class="sx-icon-btn" title="@Tip("Refresh", "nav.refresh")" aria-label="Refresh" @onclick="RefreshAsync">
+                <Icon Name="refresh" />
+            </button>
+        </div>
+
+        <AddressBar @ref="addressRef" Location="Pane.Location" RootName="@RootName(Pane.Location.RootId)" Mounts="Mounts.All"
+                    EditShortcut="@(ShortcutFor("nav.address") ?? "")" ShowHidden="S.ShowHidden"
+                    OnNavigate="OnAddressNavigateAsync" OnEditEnded="@(() => FocusRegionAsync("list"))" />
+
+        <div class="sx-search @(searchContent ? "sx-search-content" : "")" role="search">
+            <Icon Name="search" Size="14" Class="sx-search-icon" />
+            <input @ref="searchInput" class="sx-search-input" type="search" placeholder="@SearchPlaceholder" aria-label="Search"
+                   value="@searchText" @oninput="OnSearchInput" @onkeydown="OnSearchKeyDownAsync" @onfocus="OnSearchFocus" @onblur="OnSearchBlur"
+                   spellcheck="false" autocomplete="off" title="@Tip("Search", "search.here")" />
+            <select class="sx-search-scope" aria-label="Search scope" value="@SearchScopeValue"
+                    @onchange="e => SetSearchScope(Enum.Parse<SearchScope>(e.Value?.ToString() ?? nameof(SearchScope.Subtree)))">
+                @foreach (var scope in Enum.GetValues<SearchScope>())
+                {
+                    <option value="@scope" disabled="@(scope != SearchScope.AllLocations && Pane.Location.RootId.Length == 0)">@ScopeLabel(scope)</option>
+                }
+            </select>
+            <button type="button" class="sx-toggle @(searchContent ? "sx-on" : "")" aria-pressed="@(searchContent ? "true" : "false")"
+                    title="@Tip("Search inside file contents", "search.content")" @onclick="ToggleContentSearch">Contents</button>
+            <button type="button" class="sx-icon-btn sx-help-btn" title="Search syntax" aria-label="Search syntax help" @onclick="@(() => OpenHelp("search"))">
+                <Icon Name="info" Size="14" />
+            </button>
+        </div>
+
+        <div class="sx-tool-buttons">
+            <div class="sx-segment" role="group" aria-label="View">
+                @foreach (var (mode, icon, id) in ViewButtons)
+                {
+                    <button type="button" class="sx-icon-btn @(Pane.ViewMode == mode ? "sx-on" : "")" aria-pressed="@(Pane.ViewMode == mode ? "true" : "false")"
+                            title="@Tip(mode + " view", id)" aria-label="@(mode + " view")" @onclick="() => SetViewAsync(mode)">
+                        <Icon Name="@icon" />
+                    </button>
+                }
+            </div>
+            <button type="button" class="sx-icon-btn @(Tab.DualPane ? "sx-on" : "")" aria-pressed="@(Tab.DualPane ? "true" : "false")" title="@Tip("Dual pane", "view.dual")" aria-label="Dual pane" @onclick="ToggleDualPaneAsync">
+                <Icon Name="dual" />
+            </button>
+            <button type="button" class="sx-icon-btn @(S.ShowPreview ? "sx-on" : "")" aria-pressed="@(S.ShowPreview ? "true" : "false")" title="@Tip("Preview pane", "view.preview")" aria-label="Preview pane" @onclick="TogglePreviewAsync">
+                <Icon Name="preview" />
+            </button>
+            <button type="button" class="sx-icon-btn" title="@Tip("Command palette", "palette.commands")" aria-label="Command palette" @onclick="@(() => OpenPaletteAsync("commands"))">
+                <Icon Name="command" />
+            </button>
+            <button type="button" class="sx-icon-btn" title="@Tip("Keyboard shortcuts and help", "view.help")" aria-label="Help" @onclick="@(() => OpenHelp("shortcuts"))">
+                <Icon Name="keyboard" />
+            </button>
+            <button type="button" class="sx-icon-btn" title="@Tip("Settings", "settings.open")" aria-label="Settings" @onclick="@(() => OpenSettings("appearance"))">
+                <Icon Name="gear" />
+            </button>
+        </div>
+    </header>
+
+    @* ---------- tabs ---------- *@
+    <div class="sx-tabs" role="tablist" aria-label="Tabs">
+        @for (var i = 0; i < tabs.Count; i++)
+        {
+            var index = i;
+            var tab = tabs[i];
+            <div class="sx-tab @(i == activeTab ? "sx-on" : "")" role="tab" aria-selected="@(i == activeTab ? "true" : "false")" title="@TabTitle(tab)"
+                 @onclick="() => SwitchTabAsync(index)" @onauxclick="e => { if (e.Button == 1) _ = CloseTabAsync(index); }">
+                <Icon Name="@(tab.ActivePane.Location.IsSearch ? "search" : tab.ActivePane.Location.IsEmpty ? "drive" : "folder")" Size="13" Class="@(tab.ActivePane.Location.IsSearch || tab.ActivePane.Location.IsEmpty ? "" : "sx-k-folder")" />
+                <span class="sx-tab-title">@TabTitle(tab)</span>
+                @if (tab.DualPane)
+                {
+                    <span class="sx-tab-dual" title="Dual pane">⧉</span>
+                }
+                <button type="button" class="sx-tab-close" tabindex="-1" aria-label="Close tab" title="@Tip("Close tab", "tab.close")"
+                        @onclick="() => CloseTabAsync(index)" @onclick:stopPropagation="true">
+                    <Icon Name="close" Size="10" />
+                </button>
+            </div>
+        }
+        <button type="button" class="sx-tab-new" title="@Tip("New tab", "tab.new")" aria-label="New tab" @onclick="@(() => Commands.ExecuteAsync("tab.new", CommandInvocation.Button))">
+            <Icon Name="plus" Size="12" />
+        </button>
+    </div>
+
+    @* ---------- main area ---------- *@
+    <div class="sx-main">
+        @if (S.ShowSidebar)
+        {
+            <Sidebar @ref="sidebarRef" Model="sidebar" IsMac="isMac" RenderKey="sidebarKey"
+                     OnNodeClick="OnSidebarClickAsync" OnNodeContextMenu="OnSidebarContextMenuAsync" OnAddLocation="AddLocationAsync" />
+            <div class="sx-resizer" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" tabindex="0"
+                 data-width="@S.SidebarWidth" @ref="sidebarResizer"></div>
+        }
+
+        <div class="sx-panes @(Tab.DualPane ? "sx-dual" : "")">
+            @if (!ready)
+            {
+                <div class="sx-loading" role="status">
+                    @if (startupError is not null)
+                    {
+                        <p>SotoExplorer could not start: @startupError</p>
+                    }
+                    else
+                    {
+                        <p>Loading SotoExplorer…</p>
+                    }
+                </div>
+            }
+            else
+            {
+                @for (var i = 0; i < Tab.Panes.Count; i++)
+                {
+                    var paneIndex = i;
+                    var pane = Tab.Panes[i];
+                    var active = paneIndex == Tab.ActivePaneIndex;
+                    <section class="sx-pane @(active ? "sx-pane-active" : "")" data-region="list" data-pane="@paneIndex" data-cycle
+                             aria-label="@(Tab.DualPane ? (paneIndex == 0 ? "Left pane: " : "Right pane: ") + pane.Title : pane.Title)"
+                             @onfocusin="() => OnPaneFocus(paneIndex)">
+                        @if (Tab.DualPane)
+                        {
+                            <div class="sx-pane-head" @onclick="() => OnPaneFocus(paneIndex)">
+                                <Icon Name="@(pane.Location.IsSearch ? "search" : "folder")" Size="12" Class="sx-k-folder" />
+                                <span>@PaneTitle(pane)</span>
+                            </div>
+                        }
+                        <PaneBanner Pane="pane" Mount="Mounts.Find(pane.Location.RootId)" StatusText="@(pane.Search is { } run ? SearchStatusText(run) : null)"
+                                    OnReconnect="() => ReconnectAsync(pane.Location.RootId)" OnRelocate="() => RelocateAsync(Mounts.Find(pane.Location.RootId)!)"
+                                    OnCancelSearch="() => FileSearchService.Cancel(pane.Search)" OnSaveSearch="() => OpenBookmarkDialog(null, search: true)"
+                                    OnClearFilter="() => ClearFilter(pane)" OnBuildIndex="() => StartIndex(pane.Location.RootId)"
+                                    IndexStatus="@(pane.Location.RootId.Length > 0 ? Index.Status(pane.Location.RootId) : null)"
+                                    CurrentMatches="@(pane == Pane && pane.Search is { Content: true } r2 && pane.Current is { } cur && r2.Matches.TryGetValue(cur, out var m) ? m : null)"
+                                    RootName="@RootName" />
+                        @if (pane.Location.IsEmpty && Mounts.All.Count == 0)
+                        {
+                            <Welcome Capabilities="Fs.Capabilities" AddShortcut="@ShortcutFor("location.add")" PaletteShortcut="@ShortcutFor("palette.commands")"
+                                     HelpShortcut="@ShortcutFor("view.help")" OnAdd="AddLocationAsync" OnSnapshot="AddSnapshotAsync" OnHelp="@(() => OpenHelp("shortcuts"))" />
+                        }
+                        else if (pane.ViewMode == ViewMode.Columns && !pane.Location.IsEmpty && !pane.Location.IsSearch)
+                        {
+                            <ColumnView @ref="columnViews[paneIndex]" Pane="pane" PaneIndex="paneIndex" Active="active" Settings="S"
+                                        RootName="@RootName(pane.Location.RootId)" EmptyText="@EmptyText(pane)" RenderKey="RenderKeyFor(pane, active)"
+                                        OnRowClick="c => OnRowClickAsync(paneIndex, c)" OnRowOpen="ix => OnRowOpenAsync(paneIndex, ix)"
+                                        OnRowContextMenu="c => OnRowContextMenuAsync(paneIndex, c)" OnNavigate="n => OnColumnNavigateAsync(paneIndex, n)" />
+                        }
+                        else
+                        {
+                            <FileView @ref="fileViews[paneIndex]" Pane="pane" PaneIndex="paneIndex" Active="active" Settings="S"
+                                      ShowLocation="@(pane.Location.IsSearch || pane.Location.IsEmpty)" LocationText="LocationText"
+                                      EmptyText="@EmptyText(pane)" Label="@pane.Title" RenderKey="RenderKeyFor(pane, active)" Callbacks="self"
+                                      OnRowClick="c => OnRowClickAsync(paneIndex, c)" OnRowOpen="ix => OnRowOpenAsync(paneIndex, ix)"
+                                      OnRowContextMenu="c => OnRowContextMenuAsync(paneIndex, c)" OnSort="col => OnSortAsync(paneIndex, col)" />
+                        }
+                    </section>
+                }
+            }
+        </div>
+
+        @if (S.ShowPreview)
+        {
+            <div class="sx-resizer" role="separator" aria-orientation="vertical" aria-label="Resize preview" tabindex="0"
+                 data-width="@S.PreviewWidth" @ref="previewResizer"></div>
+            <PreviewPane @ref="previewRef" Entry="@(previewEntry is { } p && !IsLocationEntry(p) ? p : null)" SelectionCount="Pane.SelectedCount"
+                         SelectionTotalBytes="SelectionBytes()" Settings="S" RootName="@(previewEntry is null ? "" : RootName(previewEntry.RootId))"
+                         PdfSupported="Fs.Capabilities.PdfViewer || !Fs.Capabilities.PdfViewerKnown"
+                         OnOpenInNotepad="OpenInNotepadAsync" OnDownload="e => DownloadOneAsync(e)" OnShowProperties="e => OpenProperties(e)" />
+        }
+    </div>
+
+    @* ---------- status bar ---------- *@
+    <footer class="sx-status" aria-live="polite">
+        <span class="sx-status-item">@ItemsText()</span>
+        @if (Pane.Loading)
+        {
+            <span class="sx-status-item">Reading folder…</span>
+        }
+        else if (Pane.Listing is { MetadataComplete: false })
+        {
+            <span class="sx-status-item">Reading sizes and dates…</span>
+        }
+        @foreach (var progress in RunningIndexes())
+        {
+            <span class="sx-status-item sx-status-index">
+                Indexing @RootName(progress.RootId): @progress.Entries.ToString("N0") entries
+                <button type="button" class="sx-link" @onclick="() => Index.CancelBuild(progress.RootId)">Cancel</button>
+            </span>
+        }
+        @if (ProjectMarkers() is { Count: > 0 } markers)
+        {
+            <span class="sx-status-item sx-status-project" title="Detected from file names in this folder">
+                <Icon Name="project" Size="12" /> @string.Join(" · ", markers.Select(m => m.Label).Distinct())
+            </span>
+        }
+        <span class="sx-status-fill"></span>
+        @if (Mounts.Find(Pane.Location.RootId) is { Kind: MountKind.Snapshot })
+        {
+            <span class="sx-status-item sx-status-warn" title="A snapshot shows the folder as it was when it was selected; it is not updated.">Snapshot — not live</span>
+        }
+        @if (S.VimMode)
+        {
+            <span class="sx-status-item" title="Vim keys are on">VIM</span>
+        }
+        <span class="sx-status-item sx-status-ro" title="SotoExplorer only reads files. It never creates, changes, moves or deletes them.">
+            <Icon Name="lock" Size="11" /> Read-only
+        </span>
+        <button type="button" class="sx-status-item sx-link" @onclick="@(() => OpenHelp("shortcuts"))">@(ShortcutFor("palette.commands")) commands · @(ShortcutFor("view.help")) help</button>
+    </footer>
+
+    @* ---------- overlays ---------- *@
+    @if (quickLook && quickLookEntry is not null)
+    {
+        <QuickLookDialog @ref="quickLookRef" Entry="quickLookEntry" Settings="S" RootName="@RootName(quickLookEntry.RootId)"
+                         Position="Pane.Cursor + 1" Count="Pane.View.Count" PdfSupported="Fs.Capabilities.PdfViewer || !Fs.Capabilities.PdfViewerKnown"
+                         OnClose="() => CloseQuickLookAsync()" OnNext="() => QuickLookStepAsync(1)" OnPrevious="() => QuickLookStepAsync(-1)"
+                         OnOpenInNotepad="OpenInNotepadAsync" OnDownload="e => DownloadOneAsync(e)"
+                         OnShowProperties="async e => { await CloseQuickLookAsync(false); OpenProperties(e); }" />
+    }
+
+    @if (paletteMode is not null)
+    {
+        <CommandPalette @ref="paletteRef" Mode="@paletteMode" InitialQuery="@paletteInitial" Provider="PaletteProvider" FooterProvider="PaletteFooter"
+                        OnExecute="ExecutePaletteItemAsync" OnClose="ClosePaletteAsync" />
+    }
+
+    @if (menuItems is not null)
+    {
+        <ContextMenu Items="menuItems" X="menuX" Y="menuY" Label="@menuLabel" OnSelect="OnMenuSelectAsync" OnClose="CloseMenuAsync" />
+    }
+
+    @switch (dialog)
+    {
+        case "properties" when propertiesEntry is not null:
+            <PropertiesDialog Entry="propertiesEntry" RootName="@RootName(propertiesEntry.RootId)" Mount="Mounts.Find(propertiesEntry.RootId)"
+                              Listing="@(propertiesEntry.IsDirectory && !IsLocationEntry(propertiesEntry) ? Nav.Peek(propertiesEntry.RootId, propertiesEntry.Path) : null)"
+                              IndexStatus="Index.Status(propertiesEntry.RootId)" OnClose="CloseDialogAsync"
+                              OnCopyPath="CopyPropertiesPathAsync" />
+            break;
+        case "help":
+            <HelpDialog Section="@helpSection" SectionChanged="s => helpSection = s" Commands="Commands.All" DisplayKeys="DisplayKeys" VimKeys="VimKeys"
+                        Capabilities="Fs.Capabilities" StorageHealthy="Store.Healthy" IsMac="isMac" VimMode="S.VimMode" OnClose="CloseDialogAsync" />
+            break;
+        case "settings":
+            <SxDialog Title="Settings" Icon="gear" Class="sx-settings" Width="min(860px, 96vw)" OnClose="CloseDialogAsync">
+                @SettingsBody()
+            </SxDialog>
+            break;
+        case "bookmark" when bookmarkDraft is not null:
+            <SxDialog Title="@(bookmarkIsNew ? "Add bookmark" : "Edit bookmark")" Icon="star" Width="440px" OnClose="CloseDialogAsync">
+                <ChildContent>
+                    <form class="sx-form" @onsubmit="SaveBookmarkAsync" @onsubmit:preventDefault="true">
+                        <label>Name <input data-autofocus @bind="bookmarkDraft.Name" maxlength="120" /></label>
+                        <label>Category <input @bind="bookmarkDraft.Category" list="sx-categories" placeholder="(none)" maxlength="60" /></label>
+                        <datalist id="sx-categories">
+                            @foreach (var c in Bookmarks.Categories.Where(c => c.Length > 0))
+                            {
+                                <option value="@c"></option>
+                            }
+                        </datalist>
+                        @if (bookmarkDraft.Type == BookmarkType.Search)
+                        {
+                            <label>Search <input @bind="bookmarkDraft.Query" spellcheck="false" /></label>
+                            <p class="sx-hint">Scope: @ScopeLabel(bookmarkDraft.Scope)@(bookmarkDraft.RootId.Length > 0 ? " in " + EntryPath.Display(RootName(bookmarkDraft.RootId), bookmarkDraft.Path) : "")</p>
+                        }
+                        else
+                        {
+                            <p class="sx-hint">@EntryPath.Display(RootName(bookmarkDraft.RootId), bookmarkDraft.Path)</p>
+                        }
+                        <label class="sx-check"><input type="checkbox" @bind="bookmarkDraft.Pinned" /> Pin to sidebar top with a shortcut (@(isMac ? "⌃1–9" : "Alt+1–9"))</label>
+                        @if (bookmarkDraft.Type == BookmarkType.Folder)
+                        {
+                            <label class="sx-check"><input type="checkbox" @bind="bookmarkStartup" /> Open this folder when SotoExplorer starts</label>
+                        }
+                        <label>Color
+                            <select @bind="bookmarkDraft.Color">
+                                <option value="">Default</option>
+                                <option value="red">Red</option>
+                                <option value="orange">Orange</option>
+                                <option value="green">Green</option>
+                                <option value="blue">Blue</option>
+                                <option value="purple">Purple</option>
+                            </select>
+                        </label>
+                        <div class="sx-form-actions">
+                            <button type="button" class="sx-btn" @onclick="CloseDialogAsync">Cancel</button>
+                            <button type="submit" class="sx-btn sx-btn-primary">Save</button>
+                        </div>
+                    </form>
+                </ChildContent>
+            </SxDialog>
+            break;
+        case "bookmarks":
+            <SxDialog Title="Bookmarks" Icon="star" Width="min(720px, 96vw)" OnClose="CloseDialogAsync">
+                @BookmarkManagerBody()
+            </SxDialog>
+            break;
+        case "locations":
+            <SxDialog Title="Locations and search indexes" Icon="drive" Width="min(900px, 96vw)" OnClose="CloseDialogAsync">
+                @LocationsBody()
+            </SxDialog>
+            break;
+        case "analysis" when analysis is not null:
+            <AnalysisDialog Run="analysis" RootName="@RootName(analysis.RootId)" OnClose="CloseDialogAsync"
+                            OnCancel="AnalysisCancel" OnReveal="t => RevealAnalysisItemAsync(analysis.RootId, t.Path, t.IsDirectory)" />
+            break;
+        case "extensions":
+            <SxDialog Title="File types in this folder" Icon="chart" Width="min(560px, 96vw)" OnClose="CloseDialogAsync">
+                @ExtensionsBody()
+            </SxDialog>
+            break;
+        case "rename-location" when renameMount is not null:
+            <SxDialog Title="Rename location" Icon="drive" Width="420px" OnClose="CloseDialogAsync">
+                <form class="sx-form" @onsubmit="SaveRenameAsync" @onsubmit:preventDefault="true">
+                    <label>Display name <input data-autofocus @bind="renameText" maxlength="80" /></label>
+                    <p class="sx-hint">Only the name shown in SotoExplorer changes. The folder “@renameMount.Name” on disk keeps its name.</p>
+                    <div class="sx-form-actions">
+                        <button type="button" class="sx-btn" @onclick="CloseDialogAsync">Cancel</button>
+                        <button type="submit" class="sx-btn sx-btn-primary">Rename</button>
+                    </div>
+                </form>
+            </SxDialog>
+            break;
+        case "snapshot-info":
+            <SxDialog Title="Live folder access isn't available" Icon="info" Width="520px" OnClose="CloseDialogAsync">
+                <p>This browser doesn't let web pages open folders directly (the File System Access API). Chrome and Edge on desktop support it.</p>
+                <p>You can still load a <strong>snapshot</strong>: the browser reads the folder's file list once. A snapshot isn't updated when files change and is forgotten when the page reloads.</p>
+                <div class="sx-form-actions">
+                    <button type="button" class="sx-btn" @onclick="CloseDialogAsync">Cancel</button>
+                    <button type="button" class="sx-btn sx-btn-primary" data-autofocus @onclick="async () => { await CloseDialogAsync(); await AddSnapshotAsync(); }">Choose folder (snapshot)…</button>
+                </div>
+            </SxDialog>
+            break;
+        case "confirm" when confirm is not null:
+            <SxDialog Title="@confirm.Title" Icon="warning" Width="480px" OnClose="CloseDialogAsync">
+                <p>@confirm.Message</p>
+                @if (confirm.Options is { } options)
+                {
+                    @for (var i = 0; i < options.Length; i++)
+                    {
+                        var ix = i;
+                        <label class="sx-check"><input type="checkbox" checked="@confirmChecks[ix]" @onchange="e => confirmChecks[ix] = e.Value is true" /> @options[ix]</label>
+                    }
+                }
+                <div class="sx-form-actions">
+                    <button type="button" class="sx-btn" data-autofocus @onclick="CloseDialogAsync">Cancel</button>
+                    <button type="button" class="sx-btn sx-btn-danger" @onclick="RunConfirmAsync">@confirm.ConfirmLabel</button>
+                </div>
+            </SxDialog>
+            break;
+    }
+
+    <div class="sx-toasts" role="status" aria-live="polite">
+        @foreach (var t in toasts)
+        {
+            <div class="sx-toast @(t.Warn ? "sx-toast-warn" : "")" @key="t.Id">
+                <Icon Name="@(t.Warn ? "warning" : "info")" Size="14" />
+                <span>@t.Text</span>
+                <button type="button" class="sx-icon-btn" aria-label="Dismiss" @onclick="() => toasts.Remove(t)"><Icon Name="close" Size="10" /></button>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private static readonly (string Id, string Title)[] SettingsSections =
+    [
+        ("appearance", "Appearance"),
+        ("navigation", "Navigation"),
+        ("columns", "Columns"),
+        ("shortcuts", "Keyboard shortcuts"),
+        ("search", "Search and indexing"),
+        ("preview", "Preview"),
+        ("privacy", "Privacy and data"),
+        ("performance", "Performance"),
+    ];
+
+    private RenderFragment SettingsBody() =>
+        @<div class="sx-settings-layout">
+            <nav class="sx-settings-nav" aria-label="Settings sections">
+                @foreach (var (id, title) in SettingsSections)
+                {
+                    <button type="button" class="sx-settings-tab @(settingsSection == id ? "sx-on" : "")" aria-current="@(settingsSection == id ? "page" : null)"
+                            data-autofocus="@(settingsSection == id ? "true" : null)" @onclick="() => settingsSection = id">@title</button>
+                }
+            </nav>
+            <div class="sx-settings-body sx-form">
+                @switch (settingsSection)
+                {
+                    case "appearance":
+                        <label>Theme
+                            <select @bind="S.Theme" @bind:after="SaveSettingsAsync">
+                                <option value="@ExplorerTheme.System">Match system</option>
+                                <option value="@ExplorerTheme.Light">Light</option>
+                                <option value="@ExplorerTheme.Dark">Dark</option>
+                            </select>
+                        </label>
+                        <label>Density
+                            <select @bind="S.Density" @bind:after="SaveSettingsAsync">
+                                <option value="@Density.Compact">Compact</option>
+                                <option value="@Density.Comfortable">Comfortable</option>
+                            </select>
+                        </label>
+                        <label>Font size (px) <input type="number" min="11" max="18" @bind="S.FontSize" @bind:after="SaveSettingsAsync" /></label>
+                        <label class="sx-check"><input type="checkbox" @bind="S.ShowIcons" @bind:after="SaveSettingsAsync" /> Show file icons</label>
+                        <label class="sx-check"><input type="checkbox" @bind="S.Thumbnails" @bind:after="SaveSettingsAsync" /> Image thumbnails in grid view</label>
+                        <label class="sx-check"><input type="checkbox" @bind="S.ShowSidebar" @bind:after="SaveSettingsAsync" /> Show sidebar</label>
+                        <label class="sx-check"><input type="checkbox" @bind="S.ShowPreview" @bind:after="SaveSettingsAsync" /> Show preview pane</label>
+                        <label>Sidebar width (px) <input type="number" min="160" max="600" @bind="S.SidebarWidth" @bind:after="SaveSettingsAsync" /></label>
+                        <label>Preview width (px) <input type="number" min="220" max="1200" @bind="S.PreviewWidth" @bind:after="SaveSettingsAsync" /></label>
+                        break;
+                    case "navigation":
+                        <label>Default view
+                            <select @bind="S.DefaultView" @bind:after="SaveSettingsAsync">
+                                @foreach (var v in Enum.GetValues<ViewMode>())
+                                {
+                                    <option value="@v">@v</option>
+                                }
+                            </select>
+                        </label>
+                        <label>Open folders with
+                            <select @bind="S.OpenBehavior" @bind:after="SaveSettingsAsync">
+                                <option value="@OpenBehavior.DoubleClick">Double-click</option>
+                                <option value="@OpenBehavior.SingleClick">Single click</option>
+                            </select>
+                        </label>
+                        <label>Startup location
+                            <select @bind="S.StartupBookmarkId" @bind:after="SaveSettingsAsync">
+                                <option value="">Restore last session / Locations</option>
+                                @foreach (var b in Bookmarks.All.Where(b => b.Type == BookmarkType.Folder))
+                                {
+                                    <option value="@b.Id">@b.Name</option>
+                                }
+                            </select>
+                        </label>
+                        <label class="sx-check"><input type="checkbox" @bind="S.RestoreTabs" @bind:after="SaveSettingsAsync" /> Restore tabs and folders after reload</label>
+                        <label class="sx-check"><input type="checkbox" @bind="S.FoldersFirst" @bind:after="SaveSettingsAsync" /> Sort folders before files</label>
+                        <label class="sx-check"><input type="checkbox" @bind="S.ShowHidden" @bind:after="SaveSettingsAsync" /> Show hidden files (names starting with a dot)</label>
+                        <label class="sx-check"><input type="checkbox" checked="@S.VimMode" @onchange="@(() => Commands.ExecuteAsync("settings.vim", CommandInvocation.Button))" /> Vim keys (j/k, h/l, gg/G, /, f, b) — off in text fields</label>
+                        break;
+                    case "columns":
+                        <p class="sx-hint">Columns of the details view. Drag a column edge in the header to resize it.</p>
+                        <ul class="sx-column-list">
+                            @foreach (var col in S.Columns)
+                            {
+                                var c = col;
+                                <li>
+                                    <label class="sx-check"><input type="checkbox" checked="@c.Visible" disabled="@(c.Column == ListColumn.Name)" @onchange="() => ToggleColumnAsync(c)" /> @ColumnSetting.Title(c.Column)</label>
+                                    <span class="sx-hint">@c.Width px</span>
+                                    <button type="button" class="sx-icon-btn" aria-label="Move @ColumnSetting.Title(c.Column) up" @onclick="() => MoveColumnAsync(c, -1)">▲</button>
+                                    <button type="button" class="sx-icon-btn" aria-label="Move @ColumnSetting.Title(c.Column) down" @onclick="() => MoveColumnAsync(c, 1)">▼</button>
+                                </li>
+                            }
+                        </ul>
+                        break;
+                    case "shortcuts":
+                        @ShortcutEditor()
+                        break;
+                    case "search":
+                        <label>Default search scope (@ShortcutFor("search.here"))
+                            <select @bind="S.DefaultSearchScope" @bind:after="SaveSettingsAsync">
+                                @foreach (var scope in Enum.GetValues<SearchScope>())
+                                {
+                                    <option value="@scope">@ScopeLabel(scope)</option>
+                                }
+                            </select>
+                        </label>
+                        <label class="sx-check"><input type="checkbox" @bind="S.FuzzyMatching" @bind:after="SaveSettingsAsync" /> Fuzzy name matching (“tog pre” finds “toggle-preview”)</label>
+                        <label class="sx-check"><input type="checkbox" @bind="S.IndexNewLocations" @bind:after="SaveSettingsAsync" /> Index a folder when it is added (names, sizes and dates; enables Quick Open for every file)</label>
+                        <label class="sx-check"><input type="checkbox" @bind="S.IndexOnStartup" @bind:after="SaveSettingsAsync" /> Refresh missing or stale indexes at startup</label>
+                        <label>Folders skipped by indexing, search and analysis (one per line; still visible when browsing)
+                            <textarea rows="6" spellcheck="false" @bind="exclusionsText" @bind:after="SaveExclusionsAsync"></textarea>
+                        </label>
+                        <h3>Content search</h3>
+                        <label class="sx-check"><input type="checkbox" @bind="S.ContentMatchCase" @bind:after="SaveSettingsAsync" /> Match case</label>
+                        <label class="sx-check"><input type="checkbox" @bind="S.ContentWholeWord" @bind:after="SaveSettingsAsync" /> Whole word</label>
+                        <label class="sx-check"><input type="checkbox" @bind="S.ContentRegex" @bind:after="SaveSettingsAsync" /> Regular expression (linear-time engine; no catastrophic backtracking)</label>
+                        <label>Skip files larger than (KB) <input type="number" min="16" max="65536" @bind="S.ContentSearchMaxFileKb" @bind:after="SaveSettingsAsync" /></label>
+                        <label>Read at most (files per search) <input type="number" min="10" max="100000" @bind="S.ContentSearchMaxFiles" @bind:after="SaveSettingsAsync" /></label>
+                        <p class="sx-hint">Content search reads text files only (binary files are detected and skipped). File contents are never stored.</p>
+                        <button type="button" class="sx-btn" @onclick="@(() => OpenDialog("locations"))">Manage indexes…</button>
+                        break;
+                    case "preview":
+                        <label>Largest text file to preview (KB) <input type="number" min="16" max="65536" @bind="S.PreviewMaxKb" @bind:after="SaveSettingsAsync" /></label>
+                        <label>Preview font size (px) <input type="number" min="9" max="28" @bind="S.PreviewFontSize" @bind:after="SaveSettingsAsync" /></label>
+                        <label class="sx-check"><input type="checkbox" @bind="S.PreviewWrap" @bind:after="SaveSettingsAsync" /> Wrap long lines</label>
+                        <label class="sx-check"><input type="checkbox" @bind="S.PreviewHighlight" @bind:after="SaveSettingsAsync" /> Syntax highlighting</label>
+                        <p class="sx-hint">HTML, SVG and other markup are always shown as source text, never rendered. Audio and video never autoplay.</p>
+                        break;
+                    case "privacy":
+                        <p>Everything SotoExplorer reads stays in this browser. File names, folder lists and contents are never uploaded or sent to analytics.</p>
+                        <label class="sx-check"><input type="checkbox" @bind="S.HistoryEnabled" @bind:after="SaveSettingsAsync" /> Remember recent folders, files and searches</label>
+                        <p class="sx-hint">
+                            Stored in this browser: @Mounts.All.Count location(s), @Bookmarks.All.Count bookmark(s), @Index.IndexedRoots.Count search index(es), recent history and settings.
+                            @if (storageEstimate is { } est)
+                            {
+                                <span> Browser storage used by this site: @Format.Size((long)est.Usage) of @Format.Size((long)est.Quota).</span>
+                            }
+                        </p>
+                        <div class="sx-button-row">
+                            <button type="button" class="sx-btn" @onclick="@(() => Commands.ExecuteAsync("history.clear", CommandInvocation.Button))">Clear history</button>
+                            <button type="button" class="sx-btn" @onclick="ClearIndexesAsync">Delete all search indexes</button>
+                            <button type="button" class="sx-btn" @onclick="@(() => OpenConfirm(new ConfirmState("Remove all bookmarks?", "Only bookmarks are removed; files and folders are not affected.", "Remove bookmarks", _ => ClearBookmarksAsync())))">Remove all bookmarks</button>
+                            <button type="button" class="sx-btn sx-btn-danger" @onclick="ConfirmClearEverything">Clear all SotoExplorer data…</button>
+                        </div>
+                        <button type="button" class="sx-btn" @onclick="ResetSettingsAsync">Reset settings to defaults</button>
+                        break;
+                    case "performance":
+                        <label>Folders read in parallel (search, indexing) <input type="number" min="1" max="16" @bind="S.SearchConcurrency" @bind:after="SaveSettingsAsync" /></label>
+                        <label>Entries per batch <input type="number" min="200" max="20000" step="100" @bind="S.IndexBatchSize" @bind:after="SaveSettingsAsync" /></label>
+                        <p class="sx-hint">Higher values finish large scans sooner but keep the page busier. Measured results are in the benchmark page (/explorer/benchmark).</p>
+                        break;
+                }
+            </div>
+        </div>;
+
+    private RenderFragment ShortcutEditor() =>
+        @<div class="sx-shortcuts">
+            <div class="sx-shortcuts-head">
+                <input type="search" placeholder="Filter commands or keys…" aria-label="Filter shortcuts" @bind="shortcutFilter" @bind:event="oninput" />
+                <button type="button" class="sx-btn" @onclick="ResetAllShortcutsAsync">Reset all</button>
+            </div>
+            @if (Shortcuts.FindConflicts(bindings) is { Count: > 0 } conflicts)
+            {
+                <div class="sx-callout sx-callout-warn" role="alert">
+                    <strong>Conflicts:</strong>
+                    @foreach (var c in conflicts)
+                    {
+                        <div>@KeyboardShortcutService.Format(c.Combo, isMac) (@CommandContext.Describe(c.Context)): @string.Join(", ", c.Commands.Select(id => Commands.Find(id)?.Title ?? id))</div>
+                    }
+                </div>
+            }
+            @if (captureFor is not null)
+            {
+                <div class="sx-capture" role="group" aria-label="Record shortcut">
+                    <div class="sx-capture-box" tabindex="0" data-autofocus @onkeydown="OnCaptureKey" @onkeydown:preventDefault="true" @onkeydown:stopPropagation="true">
+                        @(captured is null ? $"Press the new shortcut for “{Commands.Find(captureFor)?.Title}”… (Esc to cancel)" : KeyboardShortcutService.Format(captured, isMac))
+                    </div>
+                    @if (captured is not null)
+                    {
+                        @if (KeyboardShortcutService.IsReserved(captured, isMac))
+                        {
+                            <p class="sx-warn-text">The browser or operating system usually keeps this shortcut for itself; it may not reach SotoExplorer.</p>
+                        }
+                        @if (CapturedConflicts() is { Count: > 0 } clash)
+                        {
+                            <p class="sx-warn-text">Also used by: @string.Join(", ", clash). The more specific context wins.</p>
+                        }
+                        <div class="sx-button-row">
+                            <button type="button" class="sx-btn sx-btn-primary" @onclick="AssignCapturedAsync">@(captureAppend ? "Add shortcut" : "Use this shortcut")</button>
+                            <button type="button" class="sx-btn" @onclick="() => captured = null">Record again</button>
+                            <button type="button" class="sx-btn" @onclick="() => captureFor = null">Cancel</button>
+                        </div>
+                    }
+                </div>
+            }
+            <table class="sx-table sx-shortcut-table">
+                <thead><tr><th>Command</th><th>Where</th><th>Keys</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var c in Commands.All.Where(c => !c.Vim || S.VimMode).Where(c => shortcutFilter.Length == 0
+                        || c.Title.Contains(shortcutFilter, StringComparison.OrdinalIgnoreCase)
+                        || DisplayKeys(c).Any(k => k.Contains(shortcutFilter, StringComparison.OrdinalIgnoreCase))))
+                    {
+                        var cmd = c;
+                        <tr>
+                            <td>@cmd.Title</td>
+                            <td class="sx-muted">@CommandContext.Describe(cmd.Context)</td>
+                            <td>
+                                @foreach (var k in DisplayKeys(cmd))
+                                {
+                                    <kbd class="sx-kbd">@k</kbd>
+                                }
+                                @if (S.Shortcuts.ContainsKey(cmd.Id))
+                                {
+                                    <span class="sx-badge">custom</span>
+                                }
+                            </td>
+                            <td class="sx-row-actions">
+                                <button type="button" class="sx-link" @onclick="() => BeginCapture(cmd.Id, false)">Change</button>
+                                <button type="button" class="sx-link" @onclick="() => BeginCapture(cmd.Id, true)">Add</button>
+                                @if (S.Shortcuts.ContainsKey(cmd.Id))
+                                {
+                                    <button type="button" class="sx-link" @onclick="() => ResetShortcutAsync(cmd.Id)">Reset</button>
+                                }
+                                else if (DisplayKeys(cmd).Any())
+                                {
+                                    <button type="button" class="sx-link" @onclick="() => ClearShortcutAsync(cmd.Id)">Remove</button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>;
+
+    private RenderFragment BookmarkManagerBody() =>
+        @<div class="sx-bookmark-manager">
+            <input type="search" class="sx-wide-input" placeholder="Search bookmarks…" aria-label="Search bookmarks" data-autofocus
+                   @bind="bookmarkFilter" @bind:event="oninput" @bind:after="() => bookmarkCursor = 0" />
+            <p class="sx-hint">↑↓ select · Enter open · F2 edit · P pin · Alt+↑↓ reorder · Delete remove bookmark (files are never affected)</p>
+            <div class="sx-bm-list" role="listbox" tabindex="0" aria-label="Bookmarks" @onkeydown="OnBookmarkListKeyAsync" @onkeydown:preventDefault="true"
+                 aria-activedescendant="@($"sx-bm-{bookmarkCursor}")">
+                @{ var list = ManagedBookmarks(); }
+                @if (list.Count == 0)
+                {
+                    <div class="sx-empty">No bookmarks. Press @ShortcutFor("bookmark.toggle") in a folder to bookmark it.</div>
+                }
+                @for (var i = 0; i < list.Count; i++)
+                {
+                    var ix = i;
+                    var b = list[i];
+                    <div id="sx-bm-@i" class="sx-bm-row @(i == bookmarkCursor ? "sx-cursor" : "")" role="option" aria-selected="@(i == bookmarkCursor ? "true" : "false")"
+                         @onclick="() => bookmarkCursor = ix" @ondblclick="async () => { await CloseDialogAsync(); await OpenBookmarkAsync(b); }">
+                        <Icon Name="@(b.Type == BookmarkType.Search ? "search" : b.Pinned ? "star" : "star-outline")" Class="sx-k-bookmark" />
+                        <span class="sx-bm-name">@b.Name</span>
+                        <span class="sx-bm-path">@(b.Type == BookmarkType.Search ? "Search: " + b.Query : EntryPath.Display(RootName(b.RootId), b.Path))</span>
+                        <span class="sx-muted">@b.Category</span>
+                        <span class="sx-muted" title="Times opened">@(b.AccessCount > 0 ? $"{b.AccessCount}×" : "")</span>
+                        @if (b.RootId.Length > 0 && Mounts.Find(b.RootId) is null)
+                        {
+                            <span class="sx-badge sx-badge-warn" title="Its location was removed">missing</span>
+                        }
+                        @if (S.StartupBookmarkId == b.Id)
+                        {
+                            <span class="sx-badge">startup</span>
+                        }
+                    </div>
+                }
+            </div>
+        </div>;
+
+    private RenderFragment LocationsBody() =>
+        @<div class="sx-locations">
+            <p class="sx-hint">Locations are folders you gave SotoExplorer read-only access to. Indexes store only names, sizes and dates — never contents.</p>
+            <table class="sx-table">
+                <thead><tr><th>Location</th><th>Access</th><th>Search index</th><th>Actions</th></tr></thead>
+                <tbody>
+                    @foreach (var m in Mounts.All)
+                    {
+                        var mount = m;
+                        var status = Index.Status(m.Id);
+                        <tr>
+                            <td>
+                                <strong>@m.DisplayName</strong>
+                                @if (m.Label is not null)
+                                {
+                                    <div class="sx-muted">Folder: @m.Name</div>
+                                }
+                                <div class="sx-muted">@(m.Kind == MountKind.Snapshot ? $"Snapshot · {m.SnapshotFiles:N0} files" : "Live folder access")</div>
+                            </td>
+                            <td>@m.StatusText</td>
+                            <td>
+                                @IndexStatusText(status)
+                                @if (Index.Progress(m.Id) is { Running: true } p)
+                                {
+                                    <div class="sx-muted">@p.Directories.ToString("N0") folders read</div>
+                                }
+                            </td>
+                            <td class="sx-row-actions">
+                                @if (!m.IsAvailable && m.Kind == MountKind.Handle)
+                                {
+                                    <button type="button" class="sx-link" @onclick="() => ReconnectAsync(mount.Id)">Reconnect</button>
+                                    <button type="button" class="sx-link" @onclick="() => RelocateAsync(mount)">Relocate…</button>
+                                }
+                                @if (Index.IsBuilding(m.Id))
+                                {
+                                    <button type="button" class="sx-link" @onclick="() => Index.CancelBuild(mount.Id)">Cancel indexing</button>
+                                }
+                                else
+                                {
+                                    <button type="button" class="sx-link" disabled="@(!m.IsAvailable)" @onclick="() => StartIndex(mount.Id)">@(Index.HasIndex(m.Id) ? "Rebuild index" : "Build index")</button>
+                                }
+                                @if (Index.HasIndex(m.Id) && !Index.IsBuilding(m.Id))
+                                {
+                                    <button type="button" class="sx-link" @onclick="() => Index.RemoveAsync(mount.Id)">Delete index</button>
+                                }
+                                <button type="button" class="sx-link" @onclick="() => OpenRenameLocation(mount)">Rename…</button>
+                                <button type="button" class="sx-link sx-danger" @onclick="() => ConfirmRemoveLocation(mount)">Remove…</button>
+                            </td>
+                        </tr>
+                    }
+                    @if (Mounts.All.Count == 0)
+                    {
+                        <tr><td colspan="4" class="sx-empty">No locations yet.</td></tr>
+                    }
+                </tbody>
+            </table>
+            <div class="sx-button-row">
+                <button type="button" class="sx-btn sx-btn-primary" data-autofocus @onclick="AddLocationAsync"><Icon Name="plus" Size="12" /> Add folder…</button>
+                <button type="button" class="sx-btn" @onclick="AddSnapshotAsync">Add folder snapshot…</button>
+                @if (Mounts.All.Any(m => m.Status == MountStatus.NeedsPermission))
+                {
+                    <button type="button" class="sx-btn" @onclick="ReconnectAllAsync">Reconnect all</button>
+                }
+            </div>
+        </div>;
+
+    private RenderFragment ExtensionsBody() =>
+        @<div>
+            @{
+                var entries = Pane.Listing?.Entries ?? (IReadOnlyList<FileEntry>)Pane.View;
+                var rows = ExtensionSummary.Summarize(entries);
+                var markers = ProjectMarkers();
+            }
+            @if (markers.Count > 0)
+            {
+                <p><Icon Name="project" Size="12" /> Project markers: @string.Join(", ", markers.Select(m => $"{m.Label} ({m.Indicator})"))</p>
+            }
+            <p class="sx-hint">Files directly in this folder (not subfolders). Use Analyze folder for the whole tree.</p>
+            <table class="sx-table">
+                <thead><tr><th>Extension</th><th class="sx-num">Files</th><th class="sx-num">Size</th></tr></thead>
+                <tbody>
+                    @foreach (var r in rows)
+                    {
+                        <tr><td>@(r.Extension.Length == 0 ? "(none)" : "." + r.Extension)</td><td class="sx-num">@r.Count.ToString("N0")</td><td class="sx-num">@Format.Size(r.Bytes)</td></tr>
+                    }
+                </tbody>
+            </table>
+            <div class="sx-form-actions">
+                <button type="button" class="sx-btn" data-autofocus @onclick="async () => { await CloseDialogAsync(); await StartAnalysisAsync(); }">Analyze whole folder…</button>
+            </div>
+        </div>;
+}

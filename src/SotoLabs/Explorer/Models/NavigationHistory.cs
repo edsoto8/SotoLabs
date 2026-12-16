@@ -16,6 +16,9 @@ public sealed record PaneLocation
     /// <summary>For saved searches: the bookmark's name, shown instead of the query.</summary>
     public string? Title { get; init; }
 
+    /// <summary>Search inside file contents (opt-in); the free text is the content pattern.</summary>
+    public bool Content { get; init; }
+
     public bool IsSearch => Query is not null;
 
     public bool IsEmpty => RootId.Length == 0 && Query is null;

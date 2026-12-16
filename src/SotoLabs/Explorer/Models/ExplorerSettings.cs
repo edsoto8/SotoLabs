@@ -53,6 +53,9 @@ public sealed class ExplorerSettings
     public SearchScope DefaultSearchScope { get; set; } = SearchScope.Subtree;
     public bool FuzzyMatching { get; set; } = true;
     public bool IndexOnStartup { get; set; }
+
+    /// <summary>Build a metadata index when a folder is added, so Quick Open can find any file by name.</summary>
+    public bool IndexNewLocations { get; set; } = true;
     public List<string> IndexExclusions { get; set; } = [.. DefaultExclusions];
     public int ContentSearchMaxFileKb { get; set; } = 1024;
     public int ContentSearchMaxFiles { get; set; } = 5000;

@@ -158,7 +158,7 @@ public class FileSearchServiceTests
     public async Task Changed_is_raised_at_least_once_at_the_end()
     {
         var gated = new GatedFileSystem(fs);
-        var run = new FileSearchService(gated, index).Start(new SearchRequest { Query = "cs", Roots = [Root("dev")] });
+        var run = new FileSearchService(gated, index).Start(new SearchRequest { Query = "cs", Scope = SearchScope.AllLocations, Roots = [Root("dev")] });
         var raised = 0;
         run.Changed += () => raised++;
         gated.Release();

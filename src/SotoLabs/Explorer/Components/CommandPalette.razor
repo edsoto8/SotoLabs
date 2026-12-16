@@ -7,9 +7,9 @@
 <div class="sx-overlay" @onmousedown="() => OnClose.InvokeAsync()" role="presentation">
     <div class="sx-palette" role="dialog" aria-modal="true" aria-label="@Title" data-region="palette"
          @onmousedown:stopPropagation="true">
-        <div class="sx-palette-input">
+        <div class="sx-palette-bar">
             <Icon Name="@(IsCommandMode ? "command" : "search")" Size="14" />
-            <input @ref="input" type="text" value="@query" placeholder="@Placeholder" spellcheck="false" autocomplete="off"
+            <input @ref="input" class="sx-palette-input" type="text" value="@query" placeholder="@Placeholder" spellcheck="false" autocomplete="off"
                    role="combobox" aria-expanded="true" aria-controls="sx-palette-list" aria-autocomplete="list"
                    aria-activedescendant="@(selected >= 0 && selected < items.Count ? $"sx-pi-{selected}" : null)"
                    aria-label="@Title" @oninput="OnInput" @onkeydown="OnKeyDown" />
@@ -29,7 +29,10 @@
                 if (item.Group != group)
                 {
                     group = item.Group;
-                    <li class="sx-palette-group" role="presentation">@group</li>
+                    if (!string.IsNullOrEmpty(group))
+                    {
+                        <li class="sx-palette-group" role="presentation">@group</li>
+                    }
                 }
                 <li id="sx-pi-@i" role="option" aria-selected="@(i == selected ? "true" : "false")" aria-disabled="@(item.Disabled ? "true" : null)"
                     class="sx-palette-item @(i == selected ? "sx-highlighted" : "") @(item.Disabled ? "sx-disabled" : "")"

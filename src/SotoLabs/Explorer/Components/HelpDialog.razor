@@ -1,0 +1,161 @@
+@* Help: searchable shortcut reference, search syntax, privacy and safety, browser compatibility. *@
+
+<SxDialog Title="SotoExplorer help" Icon="keyboard" Class="sx-help" Width="min(880px, 96vw)" OnClose="OnClose">
+    <div class="sx-help-tabs" role="tablist" aria-label="Help sections">
+        @foreach (var (id, title) in Sections)
+        {
+            <button type="button" role="tab" class="sx-settings-tab @(Section == id ? "sx-on" : "")" aria-selected="@(Section == id ? "true" : "false")"
+                    data-autofocus="@(Section == id && id != "shortcuts" ? "true" : null)" @onclick="() => SectionChanged.InvokeAsync(id)">@title</button>
+        }
+    </div>
+
+    <div class="sx-help-body">
+        @switch (Section)
+        {
+            case "shortcuts":
+                <input type="search" class="sx-wide-input" placeholder="Search shortcuts (e.g. “tab”, “preview”, “Ctrl+”)…" aria-label="Search shortcuts"
+                       data-autofocus @bind="filter" @bind:event="oninput" />
+                @foreach (var group in Filtered().GroupBy(c => c.Category))
+                {
+                    <h3>@group.Key</h3>
+                    <table class="sx-table sx-keys-table">
+                        <tbody>
+                            @foreach (var c in group)
+                            {
+                                <tr>
+                                    <td>@c.Title @if (c.Description.Length > 0)
+                                        {
+                                            <div class="sx-muted">@c.Description</div>
+                                        }</td>
+                                    <td class="sx-muted">@(c.Context == CommandContext.Global ? "" : CommandContext.Describe(c.Context))</td>
+                                    <td>
+                                        @foreach (var k in DisplayKeys(c))
+                                        {
+                                            <kbd class="sx-kbd">@k</kbd>
+                                        }
+                                        @if (!VimMode && VimKeys(c).Any())
+                                        {
+                                            <span class="sx-muted"> Vim: @string.Join(", ", VimKeys(c))</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+                <h3>Notes</h3>
+                <ul>
+                    <li>Shortcuts are ignored while you type in a text field, except those that make sense there (command palette, Quick Open, search, F6).</li>
+                    <li>Type letters in the file list or sidebar to jump to a matching name.</li>
+                    <li>Browsers keep @(IsMac ? "⌘T, ⌘W, ⌘N and ⌘Q" : "Ctrl+T, Ctrl+W, Ctrl+N and Ctrl+Tab") for themselves. Use the Alt alternatives shown above, or full screen (F11), where SotoExplorer can request them through keyboard lock.</li>
+                    <li>Every shortcut can be changed in Settings → Keyboard shortcuts.</li>
+                </ul>
+                break;
+
+            case "search":
+                <p>Type words to match file and folder names. All words must match; matching is fuzzy unless turned off in Settings. Operators narrow results:</p>
+                <table class="sx-table">
+                    <thead><tr><th>Syntax</th><th>Meaning</th><th>Example</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>word</code></td><td>Name contains the word (fuzzy)</td><td><code>invoice 2024</code></td></tr>
+                        <tr><td><code>"exact phrase"</code></td><td>Name contains the exact text</td><td><code>"final report"</code></td></tr>
+                        <tr><td><code>-word</code></td><td>Name must not contain the word</td><td><code>report -draft</code></td></tr>
+                        <tr><td><code>ext:</code></td><td>Extension (comma = or)</td><td><code>ext:cs,razor</code> · <code>-ext:min.js</code></td></tr>
+                        <tr><td><code>name:</code></td><td>Name pattern with <code>*</code> and <code>?</code></td><td><code>name:*Tests.cs</code></td></tr>
+                        <tr><td><code>path:</code></td><td>Relative path contains</td><td><code>path:src/</code> · <code>-path:node_modules</code></td></tr>
+                        <tr><td><code>type:</code></td><td>folder, file, code, text, markup, data, config, image, pdf, audio, video, archive, document, spreadsheet, presentation, font</td><td><code>type:image</code> · <code>-type:folder</code></td></tr>
+                        <tr><td><code>size:</code></td><td>Size with &gt; &lt; &gt;= &lt;= or a range (KB, MB, GB = 1024-based)</td><td><code>size:&gt;10MB</code> · <code>size:1MB..5MB</code></td></tr>
+                        <tr><td><code>modified:</code></td><td>today, yesterday, thisweek, lastweek, thismonth, thisyear, last7days, last24hours, dates and ranges</td><td><code>modified:last7days</code> · <code>modified:&gt;2024-06-01</code> · <code>modified:2024-01..2024-03</code></td></tr>
+                    </tbody>
+                </table>
+                <h3>Scopes</h3>
+                <ul>
+                    <li><strong>Filter this folder</strong> (@ShortcutText("search.filter")): narrows the current list as you type.</li>
+                    <li><strong>This folder and subfolders</strong> (@ShortcutText("search.here")): searches below the current folder.</li>
+                    <li><strong>All locations</strong> (@ShortcutText("search.all")): every mounted location that is connected.</li>
+                </ul>
+                <h3>Content search</h3>
+                <p>Turn on <strong>Contents</strong> (@ShortcutText("search.content")) to search inside text files. Operators choose which files are read; the remaining text is what to look for. Example: <code>ext:cs,razor TODO</code>. Case, whole-word and regular-expression options are in Settings → Search. Binary files and files over the size limit are skipped, and nothing read is stored.</p>
+                <h3>Completeness</h3>
+                <p>Results say whether a search was complete. Searches use a location's index when one exists (fast, but only as current as the index) and otherwise read folders live. Excluded folders (like <code>node_modules</code>), unreadable folders and disconnected locations are listed under “details” — they are never silently treated as searched.</p>
+                break;
+
+            case "privacy":
+                <ul>
+                    <li><strong>Read-only.</strong> SotoExplorer asks only for read access. It has no code to create, rename, move, edit, overwrite or delete your files or folders, and it never runs them.</li>
+                    <li><strong>Local.</strong> Everything happens in this browser tab. File names, folder lists, indexes and contents are never uploaded and no analytics or third-party scripts are loaded.</li>
+                    <li><strong>Safe previews.</strong> HTML, SVG and scripts are shown as plain text. Images, PDFs and media use the browser's built-in viewers; media never autoplays.</li>
+                    <li><strong>Stored in this browser:</strong> your locations (as browser folder handles), bookmarks, settings, open tabs, recent history and optional search indexes of names, sizes and dates. File contents are never stored.</li>
+                    <li><strong>Downloads and Notepad</strong> work on copies. Notepad never gets a way to write back to the original file.</li>
+                    <li>Clear any of this in Settings → Privacy and data. Removing a location offers to delete its index and history too.</li>
+                </ul>
+                break;
+
+            case "compat":
+                <p>Detected in this browser:</p>
+                <table class="sx-table">
+                    <tbody>
+                        @Row("Live folder access (File System Access API)", Capabilities.DirectoryPicker, "Chrome and Edge on desktop. Elsewhere, use folder snapshots.")
+                        @Row("Remember folders across reloads", Capabilities.PersistentHandles, "Folder handles are stored in IndexedDB; the browser asks again for permission after a reload.")
+                        @Row("Folder snapshot fallback", Capabilities.DirectoryInput, "A one-time copy of the folder's file list.")
+                        @Row("Drag and drop folders", Capabilities.DragAndDropHandles, "")
+                        @Row("IndexedDB storage", Capabilities.IndexedDb && StorageHealthy, "Needed for bookmarks, settings and indexes to persist.")
+                        @Row("Clipboard", Capabilities.Clipboard, "Copying names and paths.")
+                        @Row("PDF preview", Capabilities.PdfViewer, Capabilities.PdfViewerKnown ? "" : "Not reported by this browser; previews are attempted.")
+                        @Row("Image, audio and video preview", true, "Formats depend on the browser.")
+                        @Row("Find-in-preview highlighting", Capabilities.HighlightApi, "")
+                        @Row("Full screen", Capabilities.Fullscreen, "")
+                        @Row("Keyboard lock in full screen", Capabilities.KeyboardLock, "Lets Ctrl+T / Ctrl+W reach SotoExplorer in full screen.")
+                        @Row("Secure context (HTTPS)", Capabilities.SecureContext, "Required for folder access.")
+                    </tbody>
+                </table>
+                break;
+
+            default:
+                <p><strong>SotoExplorer</strong> is a keyboard-first, read-only file explorer for the folders you choose. It runs entirely in the browser as part of SotoLabs, with no server, account or extension.</p>
+                <p>Version 1 is strictly read-only by design. The code is organized so that write operations could be added later behind explicit, separate permission — none exist today.</p>
+                break;
+        }
+    </div>
+</SxDialog>
+
+@code {
+    [Parameter] public string Section { get; set; } = "shortcuts";
+    [Parameter] public EventCallback<string> SectionChanged { get; set; }
+    [Parameter, EditorRequired] public IReadOnlyList<ExplorerCommand> Commands { get; set; } = [];
+    [Parameter, EditorRequired] public Func<ExplorerCommand, IEnumerable<string>> DisplayKeys { get; set; } = _ => [];
+    [Parameter, EditorRequired] public Func<ExplorerCommand, IEnumerable<string>> VimKeys { get; set; } = _ => [];
+    [Parameter, EditorRequired] public BrowserCapabilities Capabilities { get; set; } = new();
+    [Parameter] public bool StorageHealthy { get; set; } = true;
+    [Parameter] public bool IsMac { get; set; }
+    [Parameter] public bool VimMode { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private string filter = "";
+
+    private static readonly (string Id, string Title)[] Sections =
+    [
+        ("shortcuts", "Keyboard shortcuts"),
+        ("search", "Search syntax"),
+        ("privacy", "Privacy and safety"),
+        ("compat", "Browser support"),
+        ("about", "About"),
+    ];
+
+    private IEnumerable<ExplorerCommand> Filtered() =>
+        Commands.Where(c => !c.Vim || VimMode).Where(c => filter.Length == 0
+            || c.Title.Contains(filter, StringComparison.OrdinalIgnoreCase)
+            || c.Category.Contains(filter, StringComparison.OrdinalIgnoreCase)
+            || (c.Keywords?.Contains(filter, StringComparison.OrdinalIgnoreCase) ?? false)
+            || DisplayKeys(c).Any(k => k.Contains(filter, StringComparison.OrdinalIgnoreCase)))
+            .Where(c => DisplayKeys(c).Any() || c.InPalette);
+
+    private string ShortcutText(string id) => Commands.FirstOrDefault(c => c.Id == id) is { } c ? string.Join(" / ", DisplayKeys(c)) : "";
+
+    private static RenderFragment Row(string feature, bool supported, string note) =>
+        @<tr>
+            <td>@feature</td>
+            <td class="@(supported ? "sx-ok" : "sx-no")">@(supported ? "✓ Available" : "✗ Not available")</td>
+            <td class="sx-muted">@note</td>
+        </tr>;
+}
