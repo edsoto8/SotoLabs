@@ -1,0 +1,100 @@
+@* Sidebar: pinned favorites, favorites by category, saved searches, smart locations, the
+   locations tree and recent folders — one keyboard-navigable tree (role="tree"). Keys are
+   handled by the page's command system ("sidebar" context). *@
+@inject ExplorerInterop Interop
+
+<nav class="sx-sidebar" data-region="sidebar" data-cycle aria-label="Favorites and locations">
+    <div class="sx-tree" role="tree" aria-label="Favorites and locations" tabindex="0" data-focus-target
+         aria-activedescendant="@ActiveDescendant" @ref="tree">
+        @for (var i = 0; i < Model.Nodes.Count; i++)
+        {
+            var n = Model.Nodes[i];
+            var isCursor = n.Key == Model.CursorKey;
+            <div id="sx-n-@i" class="@NodeClass(n, isCursor)" style="--depth:@n.Depth"
+                 role="@(n.Kind == SidebarNodeKind.Section ? "treeitem" : n.Focusable ? "treeitem" : "none")"
+                 aria-level="@(n.Depth + 1)" aria-expanded="@(n.Expandable ? (n.Expanded ? "true" : "false") : null)"
+                 aria-selected="@(isCursor ? "true" : "false")" title="@n.Title"
+                 @onclick="args => OnNodeClick.InvokeAsync(new NodeClick(n, args.Detail, false))"
+                 @oncontextmenu="args => OnNodeContextMenu.InvokeAsync(new NodeContextMenu(n, args.ClientX, args.ClientY))"
+                 @oncontextmenu:preventDefault="true">
+                @if (n.Expandable)
+                {
+                    <span class="sx-twisty" @onclick="() => OnNodeClick.InvokeAsync(new NodeClick(n, 1, true))" @onclick:stopPropagation="true">
+                        <Icon Name="@(n.Expanded ? "chevron-down" : "chevron-right")" Size="10" />
+                    </span>
+                }
+                else
+                {
+                    <span class="sx-twisty"></span>
+                }
+                @if (n.Kind != SidebarNodeKind.Section && n.Kind != SidebarNodeKind.Placeholder)
+                {
+                    <Icon Name="@n.Icon" Class="@(n.Kind == SidebarNodeKind.Bookmark || n.Kind == SidebarNodeKind.SavedSearch ? "sx-k-bookmark" : "")" />
+                }
+                <span class="sx-node-label">@n.Label</span>
+                @if (n.Warning)
+                {
+                    <span class="sx-node-warn" title="@n.Title"><Icon Name="warning" Size="12" /></span>
+                }
+                @if (n.Badge is not null)
+                {
+                    <span class="sx-badge @(n.Kind == SidebarNodeKind.Mount && n.Badge == "Reconnect" ? "sx-badge-action" : "")">
+                        @(n.Kind == SidebarNodeKind.Bookmark && n.Bookmark?.Pinned == true ? PinHint(n.Badge) : n.Badge)
+                    </span>
+                }
+            </div>
+        }
+        @if (Model.Nodes.Count == 0)
+        {
+            <div class="sx-empty">No locations yet.</div>
+        }
+    </div>
+    <div class="sx-sidebar-actions">
+        <button type="button" class="sx-btn sx-btn-block" @onclick="OnAddLocation" title="Add a folder (read-only)">
+            <Icon Name="plus" Size="12" /> Add folder…
+        </button>
+    </div>
+</nav>
+
+@code {
+    [Parameter, EditorRequired] public SidebarModel Model { get; set; } = default!;
+    [Parameter] public bool IsMac { get; set; }
+    [Parameter] public long RenderKey { get; set; }
+    [Parameter] public EventCallback<NodeClick> OnNodeClick { get; set; }
+    [Parameter] public EventCallback<NodeContextMenu> OnNodeContextMenu { get; set; }
+    [Parameter] public EventCallback OnAddLocation { get; set; }
+
+    public sealed record NodeClick(SidebarNode Node, long Detail, bool Twisty);
+
+    public sealed record NodeContextMenu(SidebarNode Node, double X, double Y);
+
+    private ElementReference tree;
+    private long renderedKey = -1;
+
+    private string? ActiveDescendant => CursorIndex is >= 0 and var i ? $"sx-n-{i}" : null;
+
+    private int CursorIndex => Model.Nodes.FindIndex(n => n.Key == Model.CursorKey);
+
+    private string NodeClass(SidebarNode n, bool cursor) =>
+        $"sx-node sx-node-{n.Kind.ToString().ToLowerInvariant()}" + (cursor ? " sx-cursor" : "") + (n.Key == Model.ActiveKey ? " sx-current" : "")
+        + (n.Muted ? " sx-muted" : "") + (n.Warning ? " sx-warn" : "");
+
+    private string PinHint(string badge) => IsMac ? "⌃" + badge : "Alt+" + badge;
+
+    protected override bool ShouldRender()
+    {
+        if (RenderKey == renderedKey) return false;
+        renderedKey = RenderKey;
+        return true;
+    }
+
+    public async Task FocusAsync()
+    {
+        if (Interop.Ready) await Interop.FocusElementAsync(tree);
+    }
+
+    public async Task RevealCursorAsync()
+    {
+        if (CursorIndex is >= 0 and var i && Interop.Ready) await Interop.ScrollIntoViewAsync($"#sx-n-{i}");
+    }
+}

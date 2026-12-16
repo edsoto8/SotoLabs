@@ -237,6 +237,26 @@ export function focusSelector(selector) {
     return !!el;
 }
 
+/**
+ * For combobox-style inputs (address bar, palette): stops the browser's default for the keys the
+ * component handles itself. Tab is only taken while the suggestion list is open
+ * (aria-expanded="true") so it still moves focus otherwise.
+ */
+export function guardKeys(element) {
+    if (!element) return null;
+    const onKey = e => {
+        if (e.isComposing) return;
+        if (e.key === "ArrowUp" || e.key === "ArrowDown" || e.key === "Enter" || e.key === "Escape"
+            || e.key === "PageUp" || e.key === "PageDown"
+            || (e.key === "Tab" && !e.shiftKey && element.getAttribute("aria-expanded") === "true")
+            || ((e.ctrlKey || e.metaKey) && /^[kpl]$/i.test(e.key))) {
+            e.preventDefault();
+        }
+    };
+    element.addEventListener("keydown", onKey);
+    return { dispose: () => element.removeEventListener("keydown", onKey) };
+}
+
 // ---- scrolling for virtualized lists -------------------------------------------------------
 
 /** Scrolls so row `index` (fixed height) is visible below a sticky header. Returns the new scrollTop. */

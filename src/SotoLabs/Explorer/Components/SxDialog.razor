@@ -1,0 +1,57 @@
+@* Modal dialog shell: title bar, close button, Escape to close, focus moved inside on open.
+   The page restores focus to where it was when the dialog closes. *@
+@inject ExplorerInterop Interop
+
+<div class="sx-overlay" role="presentation" @onmousedown="BackdropAsync">
+    <div class="sx-dialog @Class" role="dialog" aria-modal="true" aria-labelledby="@titleId" data-region="dialog" tabindex="-1"
+         @ref="dialog" @onmousedown:stopPropagation="true" @onkeydown="OnKeyDown" style="@(Width is null ? null : $"width:{Width}")">
+        <header class="sx-dialog-title">
+            @if (Icon is not null)
+            {
+                <Icon Name="@Icon" Size="16" />
+            }
+            <h2 id="@titleId">@Title</h2>
+            <button type="button" class="sx-icon-btn" aria-label="Close" title="Close (Esc)" @onclick="() => OnClose.InvokeAsync()">
+                <Icon Name="close" Size="12" />
+            </button>
+        </header>
+        <div class="sx-dialog-body">
+            @ChildContent
+        </div>
+        @if (Footer is not null)
+        {
+            <footer class="sx-dialog-footer">@Footer</footer>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public string? Icon { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public string? Width { get; set; }
+    [Parameter] public bool CloseOnBackdrop { get; set; } = true;
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public RenderFragment? Footer { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private readonly string titleId = "sx-dlg-" + Guid.NewGuid().ToString("N")[..6];
+    private ElementReference dialog;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || !Interop.Ready) return;
+        // Focus the first field or button marked autofocus, else the dialog itself.
+        if (!await Interop.FocusSelectorAsync($"[aria-labelledby='{titleId}'] [data-autofocus]")) await Interop.FocusElementAsync(dialog);
+    }
+
+    private async Task OnKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") await OnClose.InvokeAsync();
+    }
+
+    private async Task BackdropAsync()
+    {
+        if (CloseOnBackdrop) await OnClose.InvokeAsync();
+    }
+}

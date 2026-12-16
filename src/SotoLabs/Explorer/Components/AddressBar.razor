@@ -1,0 +1,252 @@
+@* Breadcrumbs (each segment is a button) and an editable relative address with autocomplete.
+   Ctrl+L / Alt+D enters edit mode. Up/Down pick a suggestion, Tab completes it, Enter goes,
+   Escape cancels. The first segment can name another mounted location. *@
+@inject NavigationService Navigation
+@inject ExplorerInterop Interop
+
+<div class="sx-address @(editing ? "sx-editing" : "")" role="presentation">
+    @if (editing)
+    {
+        <div class="sx-address-edit" data-region="address">
+            <input @ref="input" class="sx-address-input" type="text" value="@text" spellcheck="false" autocomplete="off"
+                   aria-label="Address (location/folder path)" role="combobox" aria-expanded="@(suggestions.Count > 0 ? "true" : "false")"
+                   aria-controls="sx-address-suggestions" aria-autocomplete="list"
+                   aria-activedescendant="@(highlighted >= 0 ? $"sx-sug-{highlighted}" : null)"
+                   @oninput="OnInput" @onkeydown="OnKeyDown" @onblur="OnBlur" />
+            @if (suggestions.Count > 0)
+            {
+                <ul id="sx-address-suggestions" class="sx-suggestions" role="listbox" aria-label="Suggestions">
+                    @for (var i = 0; i < suggestions.Count; i++)
+                    {
+                        var index = i;
+                        var s = suggestions[i];
+                        <li id="sx-sug-@i" role="option" aria-selected="@(i == highlighted ? "true" : "false")"
+                            class="@(i == highlighted ? "sx-highlighted" : "")"
+                            @onmousedown="() => AcceptAsync(index, navigate: true)" @onmousedown:preventDefault="true">
+                            <Icon Name="@s.Icon" Size="14" /> <span>@s.Display</span>
+                        </li>
+                    }
+                </ul>
+            }
+            @if (error is not null)
+            {
+                <div class="sx-address-error" role="alert">@error</div>
+            }
+        </div>
+    }
+    else
+    {
+        <div class="sx-crumbs" role="navigation" aria-label="Breadcrumb" @onclick="BeginEditFromClick">
+            @if (Location.IsEmpty)
+            {
+                <button type="button" class="sx-crumb sx-crumb-current" aria-current="page" tabindex="-1">Locations</button>
+            }
+            else if (Location.IsSearch)
+            {
+                <Icon Name="search" Size="14" />
+                <span class="sx-crumb-search">@SearchLabel</span>
+            }
+            else
+            {
+                <button type="button" class="sx-crumb sx-crumb-root" tabindex="-1" title="All locations" aria-label="All locations"
+                        @onclick="() => OnNavigate.InvokeAsync(null)" @onclick:stopPropagation="true">
+                    <Icon Name="drive" Size="14" />
+                </button>
+                <span class="sx-crumb-sep" aria-hidden="true">›</span>
+                var segments = EntryPath.Segments(Location.Path);
+                <button type="button" class="sx-crumb @(segments.Length == 0 ? "sx-crumb-current" : "")" tabindex="-1"
+                        aria-current="@(segments.Length == 0 ? "page" : null)"
+                        @onclick="() => OnNavigate.InvokeAsync(new AddressTarget(Location.RootId, string.Empty))" @onclick:stopPropagation="true">@RootName</button>
+                @for (var i = 0; i < segments.Length; i++)
+                {
+                    var path = string.Join('/', segments.Take(i + 1));
+                    var last = i == segments.Length - 1;
+                    <span class="sx-crumb-sep" aria-hidden="true">›</span>
+                    <button type="button" class="sx-crumb @(last ? "sx-crumb-current" : "")" tabindex="-1" aria-current="@(last ? "page" : null)"
+                            @onclick="() => OnNavigate.InvokeAsync(new AddressTarget(Location.RootId, path))" @onclick:stopPropagation="true">@segments[i]</button>
+                }
+            }
+            <span class="sx-crumb-fill" title="Click or press @EditShortcut to type a path"></span>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public PaneLocation Location { get; set; } = PaneLocation.None;
+    [Parameter] public string RootName { get; set; } = "";
+    [Parameter] public IReadOnlyList<MountedLocation> Mounts { get; set; } = [];
+    [Parameter] public string EditShortcut { get; set; } = "Ctrl+L";
+    [Parameter] public bool ShowHidden { get; set; } = true;
+
+    /// <summary>null means "Locations" (the start view).</summary>
+    [Parameter] public EventCallback<AddressTarget?> OnNavigate { get; set; }
+
+    [Parameter] public EventCallback OnEditEnded { get; set; }
+
+    private sealed record Suggestion(string Display, string Value, string Icon);
+
+    private ElementReference input;
+    private bool editing;
+    private bool focusPending;
+    private string text = "";
+    private string? error;
+    private List<Suggestion> suggestions = [];
+    private int highlighted = -1;
+    private Microsoft.JSInterop.IJSObjectReference? guard;
+    private int suggestVersion;
+
+    public bool Editing => editing;
+
+    private string SearchLabel => Location.Title ?? $"Search: {Location.Query}" + (Location.Scope switch
+    {
+        SearchScope.AllLocations => " — all locations",
+        SearchScope.Subtree => $" — in {EntryPath.Display(RootName, Location.Path)}",
+        _ => "",
+    });
+
+    private string CurrentText => Location.IsEmpty || Location.IsSearch ? (Location.IsSearch && Location.RootId.Length > 0 ? EntryPath.Display(RootName, Location.Path) + "/" : "")
+        : EntryPath.Display(RootName, Location.Path) + "/";
+
+    public async Task BeginEditAsync()
+    {
+        editing = true;
+        text = CurrentText;
+        error = null;
+        suggestions = [];
+        highlighted = -1;
+        focusPending = true;
+        StateHasChanged();
+        await UpdateSuggestionsAsync();
+    }
+
+    private async Task BeginEditFromClick() => await BeginEditAsync();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (focusPending && editing)
+        {
+            focusPending = false;
+            if (guard is not null) await guard.DisposeAsync();
+            guard = await Interop.GuardKeysAsync(input);
+            await Interop.FocusElementAsync(input, select: true);
+        }
+    }
+
+    private async Task EndEditAsync(bool refocus)
+    {
+        if (!editing) return;
+        editing = false;
+        suggestions = [];
+        error = null;
+        StateHasChanged();
+        if (refocus) await OnEditEnded.InvokeAsync();
+    }
+
+    private async Task OnBlur()
+    {
+        // Leaving the field (mouse or Tab) cancels editing.
+        await EndEditAsync(refocus: false);
+    }
+
+    private async Task OnInput(ChangeEventArgs e)
+    {
+        text = e.Value?.ToString() ?? "";
+        error = null;
+        highlighted = -1;
+        await UpdateSuggestionsAsync();
+    }
+
+    private async Task UpdateSuggestionsAsync()
+    {
+        var version = ++suggestVersion;
+        var (folder, partial) = AddressResolver.SuggestionContext(text, Mounts, Location.RootId, Location.IsSearch ? Location.Path : Location.Path);
+        var list = new List<Suggestion>();
+        if (!text.Contains('/'))
+        {
+            foreach (var m in Mounts.Where(m => m.DisplayName.StartsWith(partial, StringComparison.OrdinalIgnoreCase)))
+            {
+                list.Add(new Suggestion(m.DisplayName, m.DisplayName + "/", "drive"));
+            }
+        }
+
+        if (folder is not null && Mounts.Any(m => m.Id == folder.RootId && m.IsAvailable))
+        {
+            try
+            {
+                var listing = await Navigation.GetListingAsync(folder.RootId, folder.Path);
+                if (version != suggestVersion) return;
+                if (listing.Ok)
+                {
+                    var prefix = text.Contains('/') ? text[..(text.Replace('\\', '/').LastIndexOf('/') + 1)] : "";
+                    var dirs = listing.Entries.Where(e => e.IsDirectory && (ShowHidden || !e.IsHidden))
+                        .Where(e => e.Name.StartsWith(partial, StringComparison.OrdinalIgnoreCase))
+                        .OrderBy(e => e.Name, NaturalComparer.Instance)
+                        .Take(12);
+                    foreach (var d in dirs) list.Add(new Suggestion(prefix + d.Name, prefix + d.Name + "/", "folder"));
+                }
+            }
+            catch (Microsoft.JSInterop.JSException)
+            {
+            }
+        }
+
+        if (version != suggestVersion) return;
+        suggestions = list.Take(14).ToList();
+        if (highlighted >= suggestions.Count) highlighted = -1;
+        StateHasChanged();
+    }
+
+    private async Task OnKeyDown(KeyboardEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case "Escape":
+                await EndEditAsync(refocus: true);
+                break;
+            case "ArrowDown":
+                if (suggestions.Count > 0) highlighted = (highlighted + 1) % suggestions.Count;
+                break;
+            case "ArrowUp":
+                if (suggestions.Count > 0) highlighted = highlighted <= 0 ? suggestions.Count - 1 : highlighted - 1;
+                break;
+            case "Tab" when suggestions.Count > 0 && !e.ShiftKey:
+                await AcceptAsync(highlighted < 0 ? 0 : highlighted, navigate: false);
+                break;
+            case "Enter":
+                if (highlighted >= 0) await AcceptAsync(highlighted, navigate: true);
+                else await GoAsync(text);
+                break;
+        }
+    }
+
+    private async Task AcceptAsync(int index, bool navigate)
+    {
+        if (index < 0 || index >= suggestions.Count) return;
+        text = suggestions[index].Value;
+        highlighted = -1;
+        if (navigate)
+        {
+            await GoAsync(text);
+            return;
+        }
+
+        await Interop.FocusElementAsync(input);
+        await UpdateSuggestionsAsync();
+    }
+
+    private async Task GoAsync(string value)
+    {
+        var target = AddressResolver.Resolve(value, Mounts, Location.RootId, Location.Path, out var message);
+        if (target is null)
+        {
+            error = message;
+            StateHasChanged();
+            return;
+        }
+
+        editing = false;
+        suggestions = [];
+        await OnNavigate.InvokeAsync(target);
+        await OnEditEnded.InvokeAsync();
+    }
+}

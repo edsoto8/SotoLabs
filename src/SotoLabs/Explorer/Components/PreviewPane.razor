@@ -1,6 +1,6 @@
 @* The optional side panel (Shift+Space): previews the focused file, or summarizes a selection. *@
 
-<aside class="pp" data-region="preview" tabindex="-1" aria-label="Preview" @ref="pane">
+<aside class="pp" data-region="preview" data-cycle tabindex="-1" aria-label="Preview" @ref="pane">
     @if (SelectionCount > 1)
     {
         <div class="pp-summary" data-preview-multi>

@@ -74,6 +74,10 @@ public sealed class ExplorerInterop(IJSRuntime js) : IAsyncDisposable
         if (h is not null) handles.Add(h);
     }
 
+    /// <summary>Prevents browser defaults for keys a combobox input handles itself. Dispose the result when the input goes away.</summary>
+    public async Task<IJSObjectReference?> GuardKeysAsync(ElementReference element) =>
+        await Module.InvokeAsync<IJSObjectReference?>("guardKeys", element);
+
     public ValueTask<bool> CopyTextAsync(string text) => Module.InvokeAsync<bool>("copyText", text);
 
     public ValueTask<bool> ToggleFullscreenAsync(ElementReference element) => Module.InvokeAsync<bool>("toggleFullscreen", element);
