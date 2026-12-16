@@ -1,0 +1,177 @@
+@* Board filter panel. Filters only hide cards; they never change data or order. *@
+@inject ProjectStore Store
+
+<aside class="pm-filter-panel" aria-label="Filter cards" @onkeydown:stopPropagation>
+    <div class="pm-row">
+        <h2 style="flex: 1">Filter</h2>
+        @if (Filter.IsActive) { <button class="pm-btn pm-btn-sm" @onclick="Clear">Clear all</button> }
+        <button class="pm-btn pm-btn-subtle pm-btn-sm pm-icon-btn" aria-label="Close filters" title="Close (Esc)" @onclick="OnClose"><Icon Name="x" /></button>
+    </div>
+
+    <h3>Keyword</h3>
+    <input id="pm-filter-keyword" class="pm-input" placeholder="Search cards, labels, checklists…" value="@Filter.Keyword" @oninput="KeywordInput" aria-label="Keyword" />
+
+    <h3>Completion</h3>
+    <div class="pm-row">
+        @foreach (var c in Enum.GetValues<CompletionFilter>())
+        {
+            <label class="pm-check"><input type="radio" name="pm-completion" checked="@(Filter.Completion == c)" @onchange="() => Set(() => Filter.Completion = c)" /> @(c == CompletionFilter.Any ? "Any" : c.ToString())</label>
+        }
+    </div>
+
+    <h3>Due date</h3>
+    <div class="pm-filter-options">
+        @foreach (var (due, label) in DueOptions)
+        {
+            <label class="pm-check"><input type="checkbox" checked="@Filter.Due.Contains(due)" @onchange="() => Toggle(Filter.Due, due)" /> @label</label>
+        }
+    </div>
+
+    <h3>Labels</h3>
+    <div class="pm-filter-options">
+        <label class="pm-check"><input type="checkbox" checked="@Filter.NoLabels" @onchange="() => Set(() => Filter.NoLabels = !Filter.NoLabels)" /> No labels</label>
+        @foreach (var label in Board.Labels)
+        {
+            <label class="pm-check"><input type="checkbox" checked="@Filter.LabelIds.Contains(label.Id)" @onchange="() => Toggle(Filter.LabelIds, label.Id)" /> <LabelChip Label="label" /></label>
+        }
+        @if (Filter.LabelIds.Count > 1)
+        {
+            <label class="pm-check pm-small"><input type="checkbox" checked="@Filter.MatchAllLabels" @onchange="() => Set(() => Filter.MatchAllLabels = !Filter.MatchAllLabels)" /> Card must have all selected labels</label>
+        }
+    </div>
+
+    <h3>Priority</h3>
+    <div class="pm-filter-options">
+        @foreach (var p in Enum.GetValues<Priority>().Reverse())
+        {
+            <label class="pm-check"><input type="checkbox" checked="@Filter.Priorities.Contains(p)" @onchange="() => Toggle(Filter.Priorities, p)" />
+                @if (p == Priority.None) { <span>No priority</span> } else { <PriorityBadge Priority="p" /> }</label>
+        }
+    </div>
+
+    <h3>Lists</h3>
+    <div class="pm-filter-options">
+        @foreach (var list in Store.ActiveListsOf(Board.Id))
+        {
+            <label class="pm-check"><input type="checkbox" checked="@Filter.ListIds.Contains(list.Id)" @onchange="() => Toggle(Filter.ListIds, list.Id)" /> @list.Name</label>
+        }
+    </div>
+
+    <h3>Activity</h3>
+    <div class="pm-filter-options">
+        <label class="pm-check">Created in the last
+            <select class="pm-select" style="width: auto; min-height: 26px; padding: 0 4px" @onchange="e => Set(() => Filter.CreatedWithinDays = ParseDays(e.Value))" aria-label="Created within">
+                <option value="" selected="@(Filter.CreatedWithinDays is null)">any time</option>
+                @foreach (var d in DayOptions) { <option value="@d" selected="@(Filter.CreatedWithinDays == d)">@d days</option> }
+            </select></label>
+        <label class="pm-check">Updated in the last
+            <select class="pm-select" style="width: auto; min-height: 26px; padding: 0 4px" @onchange="e => Set(() => Filter.UpdatedWithinDays = ParseDays(e.Value))" aria-label="Updated within">
+                <option value="" selected="@(Filter.UpdatedWithinDays is null)">any time</option>
+                @foreach (var d in DayOptions) { <option value="@d" selected="@(Filter.UpdatedWithinDays == d)">@d days</option> }
+            </select></label>
+        <label class="pm-check"><input type="checkbox" checked="@Filter.HasAttachments" @onchange="() => Set(() => Filter.HasAttachments = !Filter.HasAttachments)" /> Has attachments</label>
+        <label class="pm-check"><input type="checkbox" checked="@Filter.IncompleteChecklist" @onchange="() => Set(() => Filter.IncompleteChecklist = !Filter.IncompleteChecklist)" /> Has incomplete checklist items</label>
+    </div>
+
+    @if (Board.CustomFields.Count > 0)
+    {
+        <h3>Custom fields</h3>
+        @foreach (var field in Board.CustomFields)
+        {
+            var current = Filter.Fields.Find(f => f.FieldId == field.Id)?.Value;
+            <div class="pm-field" style="margin-bottom: 6px">
+                <label class="pm-small">@field.Name</label>
+                @switch (field.Type)
+                {
+                    case CustomFieldType.Checkbox:
+                        <select class="pm-select" @onchange="e => SetField(field.Id, e.Value?.ToString())">
+                            <option value="" selected="@(current is null)">Any</option>
+                            <option value="true" selected="@(current == "true")">Checked</option>
+                            <option value="false" selected="@(current == "false")">Not checked</option>
+                        </select>
+                        break;
+                    case CustomFieldType.Dropdown:
+                        <select class="pm-select" @onchange="e => SetField(field.Id, e.Value?.ToString())">
+                            <option value="" selected="@(current is null)">Any</option>
+                            @foreach (var option in field.Options) { <option value="@option" selected="@(current == option)">@option</option> }
+                        </select>
+                        break;
+                    default:
+                        <input class="pm-input" value="@current" placeholder="@(field.Type is CustomFieldType.Number or CustomFieldType.Date ? "e.g. >=5 or <2026-06-01" : "Contains…")"
+                               @onchange="e => SetField(field.Id, e.Value?.ToString())" />
+                        break;
+                }
+            </div>
+        }
+    }
+</aside>
+
+@code {
+    private static readonly int[] DayOptions = [1, 7, 14, 30, 90];
+    private static readonly (DueFilter, string)[] DueOptions =
+    [
+        (DueFilter.Overdue, "Overdue"),
+        (DueFilter.DueToday, "Due today"),
+        (DueFilter.DueSoon, "Due soon"),
+        (DueFilter.DueThisWeek, "Due this week"),
+        (DueFilter.DueNextWeek, "Due next week"),
+        (DueFilter.HasDueDate, "Has a due date"),
+        (DueFilter.NoDueDate, "No due date"),
+    ];
+
+    private CancellationTokenSource? debounce;
+
+    [Parameter, EditorRequired] public Board Board { get; set; } = null!;
+    [Parameter, EditorRequired] public CardFilter Filter { get; set; } = null!;
+    [Parameter] public EventCallback OnChanged { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    [Inject] private ProjectsJs Js { get; set; } = null!;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await Js.Focus("#pm-filter-keyword");
+    }
+
+    private async Task KeywordInput(ChangeEventArgs e)
+    {
+        Filter.Keyword = e.Value?.ToString() ?? "";
+        debounce?.Cancel();
+        debounce = new CancellationTokenSource();
+        try
+        {
+            await Task.Delay(200, debounce.Token);
+            await OnChanged.InvokeAsync();
+        }
+        catch (TaskCanceledException)
+        {
+        }
+    }
+
+    private Task Set(Action change)
+    {
+        change();
+        return OnChanged.InvokeAsync();
+    }
+
+    private Task Toggle<T>(HashSet<T> set, T value)
+    {
+        if (!set.Remove(value)) set.Add(value);
+        return OnChanged.InvokeAsync();
+    }
+
+    private Task SetField(string fieldId, string? value)
+    {
+        Filter.Fields.RemoveAll(f => f.FieldId == fieldId);
+        if (!string.IsNullOrEmpty(value)) Filter.Fields.Add(new FieldFilter(fieldId, value));
+        return OnChanged.InvokeAsync();
+    }
+
+    private static int? ParseDays(object? value) => int.TryParse(value?.ToString(), out var d) ? d : null;
+
+    private Task Clear()
+    {
+        Filter.Clear();
+        return OnChanged.InvokeAsync();
+    }
+}

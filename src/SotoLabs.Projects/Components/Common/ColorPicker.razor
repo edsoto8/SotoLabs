@@ -1,0 +1,21 @@
+<div class="pm-swatches" role="radiogroup" aria-label="@Label">
+    @if (AllowNone)
+    {
+        <button type="button" class="pm-swatch" style="background: var(--pm-surface-3)" aria-pressed="@(Value is null ? "true" : "false")"
+                title="None" aria-label="None" @onclick="() => Pick(null)"></button>
+    }
+    @foreach (var key in Palette.Keys)
+    {
+        <button type="button" class="pm-swatch pm-bg-@key" aria-pressed="@(Value == key ? "true" : "false")" title="@key" aria-label="@key"
+                @onclick="() => Pick(key)"></button>
+    }
+</div>
+
+@code {
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public EventCallback<string?> ValueChanged { get; set; }
+    [Parameter] public bool AllowNone { get; set; }
+    [Parameter] public string Label { get; set; } = "Color";
+
+    private Task Pick(string? key) => ValueChanged.InvokeAsync(key);
+}

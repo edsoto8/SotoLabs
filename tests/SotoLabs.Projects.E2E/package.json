@@ -1,0 +1,16 @@
+{
+  "name": "sotolabs-projects-e2e",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "End-to-end tests for the SotoLabs Projects app, run against the published Release build served like GitHub Pages.",
+  "scripts": {
+    "publish-site": "node scripts/publish.mjs",
+    "serve": "node scripts/serve.mjs",
+    "test": "playwright test --trace off",
+    "test:perf": "playwright test --trace off --grep @perf"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0"
+  }
+}

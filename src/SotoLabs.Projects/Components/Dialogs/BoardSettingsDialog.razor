@@ -1,0 +1,79 @@
+@inherits ProjectsComponent
+
+<Modal Title="Board settings" OnClose="OnClose" Class="pm-modal-wide">
+    <div class="pm-field"><label for="pm-bs-name">Name</label><input id="pm-bs-name" class="pm-input" @bind="name" maxlength="200" /></div>
+    <div class="pm-field"><label for="pm-bs-desc">Description</label><textarea id="pm-bs-desc" class="pm-textarea" @bind="description" rows="3" maxlength="5000"></textarea></div>
+    <div class="pm-field"><span class="pm-label-text">Background color</span><ColorPicker @bind-Value="color" Label="Background color" /></div>
+    <div class="pm-field"><span class="pm-label-text">Background image</span>
+        <div class="pm-row">
+            <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" @ref="fileInput" @onchange="UploadImage" aria-label="Choose a background image" />
+            @if (Board.BackgroundImageFileId is not null) { <button class="pm-btn pm-btn-sm" @onclick="RemoveImage">Remove image</button> }
+        </div>
+        <span class="pm-small pm-muted">Stored only in this browser. PNG, JPEG, GIF or WebP up to the attachment size limit.</span>
+    </div>
+    <div class="pm-row" style="align-items: flex-start; gap: 16px">
+        <div class="pm-field" style="width: 200px"><label for="pm-bs-view">Default view</label>
+            <select id="pm-bs-view" class="pm-select" @bind="view">@foreach (var v in Enum.GetValues<BoardView>()) { <option value="@v">@v</option> }</select></div>
+        <div class="pm-field" style="width: 200px"><label for="pm-bs-soon">“Due soon” means within (days)</label>
+            <input id="pm-bs-soon" class="pm-input" type="number" min="1" max="30" @bind="soonDays" /></div>
+    </div>
+    <label class="pm-check"><input type="checkbox" @bind="badges" /> Show custom fields on card fronts</label>
+    <div class="pm-small pm-muted" style="margin-top: 12px">Created @Board.CreatedAt.ToLocalTime().ToString("d MMM yyyy, HH:mm", CultureInfo.InvariantCulture) · Last modified @Board.UpdatedAt.ToLocalTime().ToString("d MMM yyyy, HH:mm", CultureInfo.InvariantCulture)</div>
+    <div class="pm-modal-foot">
+        <button class="pm-btn" @onclick="OnClose">Cancel</button>
+        <button class="pm-btn pm-btn-primary" @onclick="Save">Save</button>
+    </div>
+</Modal>
+
+@code {
+    private ElementReference fileInput;
+    private string name = "";
+    private string description = "";
+    private string? color;
+    private BoardView view;
+    private int soonDays;
+    private bool badges;
+
+    [Parameter, EditorRequired] public Board Board { get; set; } = null!;
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        name = Board.Name;
+        description = Board.Description;
+        color = Board.BackgroundColor;
+        view = Board.Settings.DefaultView;
+        soonDays = Board.Settings.DueSoonDays;
+        badges = Board.Settings.ShowCardBadges;
+    }
+
+    protected override void OnStoreChanged() { }
+
+    private async Task Save()
+    {
+        Boards.Update(Board, b =>
+        {
+            b.Name = name;
+            b.Description = description.Trim();
+            b.BackgroundColor = Palette.OrDefault(color);
+            b.Settings.DefaultView = view;
+            b.Settings.DueSoonDays = Math.Clamp(soonDays, 1, 30);
+            b.Settings.ShowCardBadges = badges;
+        }, "Board settings");
+        await OnClose.InvokeAsync();
+    }
+
+    private async Task UploadImage()
+    {
+        var results = await Js.StoreInputFiles(fileInput, Store.Settings.MaxAttachmentBytes, ["png", "jpg", "jpeg", "gif", "webp"]);
+        foreach (var result in results)
+        {
+            if (!result.Ok || result.Id is null) { Ui.ShowToast($"{result.Name}: {result.Error}", ToastKind.Error); continue; }
+            Boards.Update(Board, b => b.BackgroundImageFileId = result.Id, "Background image");
+            Ui.ShowToast("Background image set.", ToastKind.Success);
+        }
+    }
+
+    private void RemoveImage() => Boards.Update(Board, b => b.BackgroundImageFileId = null, "Remove background image");
+}

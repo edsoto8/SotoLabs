@@ -1,0 +1,57 @@
+@* Click-to-edit text. Enter saves, Escape cancels, blur saves. Keys don't reach board shortcuts. *@
+@inject ProjectsJs Js
+@if (editing)
+{
+    <input data-escape-local id="@inputId" class="pm-input @InputClass" @bind="draft" @bind:event="oninput" @onkeydown="OnKey" @onkeydown:stopPropagation
+           @onblur="Commit" maxlength="@MaxLength" aria-label="@AriaLabel" data-select-all />
+}
+else
+{
+    <button type="button" class="@ButtonClass" @onclick="Begin" title="@Tooltip">@(string.IsNullOrEmpty(Value) ? Placeholder : Value)</button>
+}
+
+@code {
+    private static int counter;
+    private readonly string inputId = "pm-inline-" + Interlocked.Increment(ref counter);
+    private bool editing;
+    private bool focusPending;
+    private string draft = "";
+
+    [Parameter] public string Value { get; set; } = "";
+    [Parameter] public EventCallback<string> OnSave { get; set; }
+    [Parameter] public string ButtonClass { get; set; } = "";
+    [Parameter] public string InputClass { get; set; } = "";
+    [Parameter] public string Placeholder { get; set; } = "";
+    [Parameter] public string? Tooltip { get; set; }
+    [Parameter] public string? AriaLabel { get; set; }
+    [Parameter] public int MaxLength { get; set; } = 500;
+
+    public void Begin()
+    {
+        draft = Value;
+        editing = true;
+        focusPending = true;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (focusPending)
+        {
+            focusPending = false;
+            await Js.Focus("#" + inputId);
+        }
+    }
+
+    private async Task OnKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await Commit();
+        else if (e.Key == "Escape") editing = false;
+    }
+
+    private async Task Commit()
+    {
+        if (!editing) return;
+        editing = false;
+        if (!string.IsNullOrWhiteSpace(draft) && draft.Trim() != Value) await OnSave.InvokeAsync(draft.Trim());
+    }
+}

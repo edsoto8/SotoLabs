@@ -1,0 +1,98 @@
+@inherits ProjectsComponent
+@inject PersistenceService Persistence
+
+<header class="pm-header">
+    <button class="pm-btn pm-btn-subtle pm-icon-btn pm-mobile-only" @onclick="() => Ui.SetMobileSidebar(!Ui.MobileSidebarOpen)"
+            aria-label="@(Ui.MobileSidebarOpen ? "Close menu" : "Open menu")" aria-expanded="@(Ui.MobileSidebarOpen ? "true" : "false")"><Icon Name="menu" /></button>
+    <a class="pm-back" href="" title="Back to SotoLabs"><span aria-hidden="true">←</span> <span class="pm-back-text">SotoLabs</span></a>
+    <a class="pm-brand" href="projects"><span class="pm-brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>Projects</a>
+    <Popover ButtonClass="pm-btn pm-btn-primary pm-btn-sm" Tooltip="Create" AriaLabel="Create">
+        <Button><Icon Name="plus" /> <span class="pm-hide-sm">Create</span></Button>
+        <ChildContent Context="pop">
+            <button class="pm-menu-item" role="menuitem" @onclick="async () => { await pop.Close(); creatingBoard = true; }"><Icon Name="board" /> Board</button>
+            <button class="pm-menu-item" role="menuitem" @onclick="async () => { await pop.Close(); creatingWorkspace = true; }"><Icon Name="home" /> Workspace</button>
+            <a class="pm-menu-item" role="menuitem" href="projects/settings#import" @onclick="pop.Close"><Icon Name="upload" /> Import…</a>
+        </ChildContent>
+    </Popover>
+    <button class="pm-header-search" @onclick="OpenSearch" aria-label="Search (/)">
+        <Icon Name="search" /> <span class="pm-search-label">Search</span> <kbd>/</kbd>
+    </button>
+    <span class="pm-save" data-state="@Persistence.State" role="status" aria-live="polite" title="@SaveTooltip">
+        <span class="pm-save-dot" aria-hidden="true"></span><span class="pm-save-text">@SaveText</span>
+    </span>
+    <button class="pm-btn pm-btn-subtle pm-icon-btn" disabled="@(!Store.CanUndo)" @onclick="App.Undo" title="@(Store.UndoLabel is { } u ? $"Undo {u} (Ctrl+Z)" : "Undo (Ctrl+Z)")" aria-label="Undo"><Icon Name="undo" /></button>
+    <button class="pm-btn pm-btn-subtle pm-icon-btn" disabled="@(!Store.CanRedo)" @onclick="App.Redo" title="@(Store.RedoLabel is { } r ? $"Redo {r} (Ctrl+Shift+Z)" : "Redo (Ctrl+Shift+Z)")" aria-label="Redo"><Icon Name="redo" /></button>
+    <Popover ButtonClass="pm-btn pm-btn-subtle pm-icon-btn" AlignRight="true" Tooltip="Theme" AriaLabel="Theme" Title="Theme">
+        <Button><Icon Name="@(Ui.EffectiveTheme == "dark" ? "moon" : "sun")" /></Button>
+        <ChildContent Context="pop">
+            @foreach (var mode in Enum.GetValues<ThemeMode>())
+            {
+                <button class="pm-menu-item" role="menuitemradio" aria-checked="@(Ui.Preferences.Theme == mode ? "true" : "false")"
+                        @onclick="async () => { await Ui.SetThemeAsync(mode); await pop.Close(); }">
+                    <Icon Name="@(mode switch { ThemeMode.Dark => "moon", ThemeMode.Light => "sun", _ => "monitor" })" />
+                    @(mode == ThemeMode.System ? "Match system" : mode.ToString())
+                    @if (Ui.Preferences.Theme == mode) { <span class="pm-spacer"></span><Icon Name="check" /> }
+                </button>
+            }
+        </ChildContent>
+    </Popover>
+    <button class="pm-btn pm-btn-subtle pm-icon-btn" @onclick="ShowShortcuts" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts"><Icon Name="keyboard" /></button>
+    <a class="pm-btn pm-btn-subtle pm-icon-btn" href="projects/settings" title="Settings and data" aria-label="Settings"><Icon Name="settings" /></a>
+</header>
+
+@if (creatingBoard)
+{
+    <CreateBoardDialog OnClose="() => creatingBoard = false" />
+}
+@if (creatingWorkspace)
+{
+    <WorkspaceDialog OnClose="() => creatingWorkspace = false" />
+}
+
+@code {
+    private bool creatingBoard;
+    private bool creatingWorkspace;
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        Persistence.StateChanged += OnStoreChanged;
+    }
+
+    private string SaveText => Persistence.State switch
+    {
+        SaveState.Saving => "Saving…",
+        SaveState.Pending => "Saving…",
+        SaveState.Failed => "Save failed",
+        SaveState.Conflict => "Not saved",
+        SaveState.Loading => "Loading…",
+        _ => "Saved",
+    };
+
+    private string SaveTooltip => Persistence.State switch
+    {
+        SaveState.Saved when Persistence.LastSavedAt is { } at => $"All changes saved in this browser ({at.ToLocalTime():t})",
+        SaveState.Saved => "All changes saved in this browser",
+        SaveState.Failed => "Save failed: " + Persistence.LastError,
+        SaveState.Conflict => "Another tab changed the same data",
+        _ => "Saving changes to this browser",
+    };
+
+    private void OpenSearch()
+    {
+        Ui.SearchOpen = true;
+        Ui.Notify();
+    }
+
+    private void ShowShortcuts()
+    {
+        Ui.ShortcutsOpen = true;
+        Ui.Notify();
+    }
+
+    public override void Dispose()
+    {
+        Persistence.StateChanged -= OnStoreChanged;
+        base.Dispose();
+    }
+}

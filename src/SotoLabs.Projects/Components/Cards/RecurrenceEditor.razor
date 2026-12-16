@@ -1,0 +1,98 @@
+@* Edits a card's recurrence rule. Works on a draft copy and hands it back through OnSave. *@
+@inherits ProjectsComponent
+
+<div class="pm-recurrence">
+    <label class="pm-check"><input type="checkbox" @bind="Rule.Enabled" /> Repeat this card</label>
+    <div class="pm-field">
+        <label for="pm-rec-freq">Repeats</label>
+        <select id="pm-rec-freq" class="pm-select" @bind="Rule.Frequency">
+            <option value="@RecurrenceFrequency.Daily">Daily</option>
+            <option value="@RecurrenceFrequency.Weekly">Weekly</option>
+            <option value="@RecurrenceFrequency.Monthly">Monthly</option>
+            <option value="@RecurrenceFrequency.DaysOfWeek">On days of the week</option>
+            <option value="@RecurrenceFrequency.EveryNDays">Every N days</option>
+        </select>
+    </div>
+    @if (Rule.Frequency == RecurrenceFrequency.DaysOfWeek)
+    {
+        <fieldset class="pm-field pm-days" style="border: 0; padding: 0">
+            <legend class="pm-label-text">Days</legend>
+            @foreach (var day in Week)
+            {
+                <label class="pm-check"><input type="checkbox" checked="@Rule.DaysOfWeek.Contains(day)" @onchange="() => ToggleDay(day)" /> @day.ToString()[..3]</label>
+            }
+        </fieldset>
+    }
+    else
+    {
+        <div class="pm-field">
+            <label for="pm-rec-interval">Every</label>
+            <div class="pm-row" style="flex-wrap: nowrap">
+                <input id="pm-rec-interval" type="number" min="1" max="365" class="pm-input" style="width: 90px" @bind="Rule.Interval" />
+                <span>@Unit</span>
+            </div>
+        </div>
+    }
+    <div class="pm-field">
+        <label for="pm-rec-next">Next copy due on</label>
+        <input id="pm-rec-next" type="date" class="pm-input" value="@Rule.NextOccurrence.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)" @onchange="NextChanged" />
+    </div>
+    @if (board is not null)
+    {
+        <div class="pm-field">
+            <label for="pm-rec-list">Create copies in</label>
+            <select id="pm-rec-list" class="pm-select" value="@(Rule.TargetListId ?? "")" @onchange="e => Rule.TargetListId = string.IsNullOrEmpty(e.Value?.ToString()) ? null : e.Value!.ToString()">
+                <option value="">The card's current list</option>
+                @foreach (var l in Store.ActiveListsOf(board.Id)) { <option value="@l.Id">@l.Name</option> }
+            </select>
+        </div>
+    }
+    <p class="pm-small pm-muted">A copy of this card (with its checklists reset) is created when the date arrives and the app is open. If the app was closed, only the most recent missed copy is created when you open it again.</p>
+    @if (error is not null) { <p class="pm-error-text">@error</p> }
+    <div class="pm-row">
+        <button class="pm-btn pm-btn-primary pm-btn-sm" @onclick="Save">Save</button>
+        @if (Card.Recurrence is not null) { <button class="pm-btn pm-btn-sm" @onclick="() => OnSave.InvokeAsync(null)">Stop repeating</button> }
+    </div>
+</div>
+
+@code {
+    private static readonly DayOfWeek[] Week =
+        [DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday, DayOfWeek.Saturday, DayOfWeek.Sunday];
+
+    private Board? board;
+    private string? error;
+
+    [Parameter, EditorRequired] public TaskCard Card { get; set; } = null!;
+    [Parameter, EditorRequired] public RecurrenceRule Rule { get; set; } = null!;
+    [Parameter] public EventCallback<RecurrenceRule?> OnSave { get; set; }
+
+    protected override void OnParametersSet() => board = Store.FindBoard(Card.BoardId);
+
+    private string Unit => Rule.Frequency switch
+    {
+        RecurrenceFrequency.Weekly => Rule.Interval == 1 ? "week" : "weeks",
+        RecurrenceFrequency.Monthly => Rule.Interval == 1 ? "month" : "months",
+        _ => Rule.Interval == 1 ? "day" : "days",
+    };
+
+    private void ToggleDay(DayOfWeek day)
+    {
+        if (!Rule.DaysOfWeek.Remove(day)) Rule.DaysOfWeek.Add(day);
+    }
+
+    private void NextChanged(ChangeEventArgs e)
+    {
+        if (DateOnly.TryParseExact(e.Value?.ToString(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)) Rule.NextOccurrence = d;
+    }
+
+    private async Task Save()
+    {
+        error = null;
+        if (Rule.Frequency == RecurrenceFrequency.DaysOfWeek && Rule.DaysOfWeek.Count == 0) { error = "Pick at least one day."; return; }
+        if (Rule.Interval is < 1 or > 365) { error = "The interval must be between 1 and 365."; return; }
+        var today = DateOnly.FromDateTime(Store.Clock.Now.DateTime);
+        if (Rule.NextOccurrence < today) { error = "The next date can't be in the past."; return; }
+        Rule.NextOccurrence = RecurrenceService.FirstOnOrAfter(Rule, Rule.NextOccurrence);
+        await OnSave.InvokeAsync(Rule);
+    }
+}

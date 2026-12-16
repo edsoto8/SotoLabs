@@ -1,0 +1,109 @@
+@page "/projects"
+@layout ProjectsLayout
+@inherits ProjectsComponent
+
+<PageTitle>Boards · Projects · SotoLabs</PageTitle>
+
+<div class="pm-page">
+    <div class="pm-page-narrow">
+        <div class="pm-page-title">
+            <h1>Boards</h1>
+            <span class="pm-spacer"></span>
+            <button class="pm-btn pm-btn-primary" @onclick="() => creatingBoardIn = string.Empty"><Icon Name="plus" /> Create board</button>
+        </div>
+
+        @if (favorites.Count > 0)
+        {
+            <section class="pm-section" aria-labelledby="pm-starred">
+                <div class="pm-section-head"><h2 id="pm-starred">★ Starred boards</h2></div>
+                <div class="pm-tiles">
+                    @foreach (var board in favorites) { <BoardTile @key="board.Id" Board="board" Meta="@WorkspaceName(board)" /> }
+                </div>
+            </section>
+        }
+
+        @if (recent.Count > 0)
+        {
+            <section class="pm-section" aria-labelledby="pm-recent">
+                <div class="pm-section-head"><h2 id="pm-recent"><Icon Name="clock" /> Recently viewed</h2></div>
+                <div class="pm-tiles">
+                    @foreach (var board in recent) { <BoardTile @key="board.Id" Board="board" Meta="@WorkspaceName(board)" /> }
+                </div>
+            </section>
+        }
+
+        @foreach (var workspace in workspaces)
+        {
+            var boards = Store.BoardsIn(workspace.Id).Where(b => !b.IsArchived).ToList();
+            <section class="pm-section" aria-label="@workspace.Name">
+                <div class="pm-section-head">
+                    <WorkspaceAvatar Workspace="workspace" />
+                    <h2><a href="@($"projects/w/{workspace.Id}")" style="color: inherit; text-decoration: none">@workspace.Name</a></h2>
+                    <span class="pm-muted pm-small">@boards.Count board@(boards.Count == 1 ? "" : "s")</span>
+                    <span class="pm-spacer"></span>
+                    <a class="pm-btn pm-btn-sm" href="@($"projects/w/{workspace.Id}")">Workspace</a>
+                </div>
+                <div class="pm-tiles">
+                    @foreach (var board in boards) { <BoardTile @key="board.Id" Board="board" Meta="@CardCount(board)" /> }
+                    <button class="pm-tile pm-tile-new" @onclick="() => creatingBoardIn = workspace.Id">Create new board</button>
+                </div>
+            </section>
+        }
+
+        @if (workspaces.Count == 0)
+        {
+            <div class="pm-empty">
+                <strong>No workspaces yet</strong>
+                Workspaces group related boards. Create one to get started.
+                <div style="margin-top: 12px"><button class="pm-btn pm-btn-primary" @onclick="() => creatingWorkspace = true">Create workspace</button></div>
+            </div>
+        }
+
+        @if (archivedCount > 0)
+        {
+            <p class="pm-muted"><a href="projects/archive">View @archivedCount archived board@(archivedCount == 1 ? "" : "s")</a></p>
+        }
+    </div>
+</div>
+
+@if (creatingBoardIn is not null)
+{
+    <CreateBoardDialog WorkspaceId="@(creatingBoardIn.Length > 0 ? creatingBoardIn : null)" OnClose="() => creatingBoardIn = null" />
+}
+@if (creatingWorkspace)
+{
+    <WorkspaceDialog OnClose="() => creatingWorkspace = false" />
+}
+
+@code {
+    private string? creatingBoardIn;
+    private bool creatingWorkspace;
+    private List<Workspace> workspaces = [];
+    private List<Board> favorites = [];
+    private List<Board> recent = [];
+    private int archivedCount;
+
+    protected override void OnParametersSet() => Load();
+
+    protected override void OnStoreChanged() => InvokeAsync(() => { Load(); StateHasChanged(); });
+
+    protected override void OnUiChanged() => InvokeAsync(() => { Load(); StateHasChanged(); });
+
+    private bool Visible(Board b) => !b.IsArchived && Store.FindWorkspace(b.WorkspaceId) is { IsArchived: false };
+
+    private void Load()
+    {
+        workspaces = Store.OrderedWorkspaces().Where(w => !w.IsArchived).ToList();
+        favorites = Store.Boards.Values.Where(b => b.IsFavorite && Visible(b)).OrderBy(b => b.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        recent = Ui.Preferences.RecentBoardIds.Select(Store.FindBoard).OfType<Board>().Where(Visible).Take(6).ToList();
+        archivedCount = Store.Boards.Values.Count(b => b.IsArchived);
+    }
+
+    private string WorkspaceName(Board board) => Store.FindWorkspace(board.WorkspaceId)?.Name ?? "";
+
+    private string CardCount(Board board)
+    {
+        var count = Store.VisibleCardsOf(board.Id).Count;
+        return $"{count} card{(count == 1 ? "" : "s")}";
+    }
+}

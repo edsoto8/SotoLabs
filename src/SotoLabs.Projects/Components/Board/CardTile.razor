@@ -1,0 +1,128 @@
+@* One card on the board. Renders only when its own data (or the board, or the minute) changes. *@
+@{
+    var (done, total) = Card.ChecklistProgress();
+    var dueState = DueDates.State(Card, Now, Board.Settings.DueSoonDays);
+    var today = DateOnly.FromDateTime(Now.DateTime);
+}
+<div class="pm-card @(Card.IsComplete ? "pm-complete" : "")" data-card-id="@Card.Id" tabindex="0" role="button"
+     aria-label="@AriaLabel(dueState)" @onclick="Open" @oncontextmenu="Context" @oncontextmenu:preventDefault>
+    @if (Card.CoverColor is { } cover)
+    {
+        <div class="pm-card-cover pm-bg-@Palette.OrDefault(cover)"></div>
+    }
+    <div class="pm-card-body">
+        @if (Card.LabelIds.Count > 0)
+        {
+            <div class="pm-card-labels">
+                @foreach (var id in Card.LabelIds)
+                {
+                    if (Board.FindLabel(id) is { } label) { <LabelChip Label="label" /> }
+                }
+            </div>
+        }
+        <div class="pm-card-title">
+            <button class="pm-complete-check" @onclick="Toggle" @onclick:stopPropagation data-no-drag
+                    aria-label="@(Card.IsComplete ? "Mark incomplete" : "Mark complete")" title="@(Card.IsComplete ? "Mark incomplete" : "Mark complete")">@(Card.IsComplete ? "✓" : "")</button>
+            <span class="pm-card-title-text">@Card.Title</span>
+        </div>
+        @if (HasBadges(done, total, dueState))
+        {
+            <div class="pm-badges">
+                <PriorityBadge Priority="Card.Priority" />
+                @if (Card.DueDate is { } due)
+                {
+                    <span class="pm-badge pm-badge-due-@dueState" title="@DueDates.Describe(dueState)">
+                        <Icon Name="clock" Size="14" /> @(Card.StartDate is { } s ? DueDates.Format(s, null, today) + " – " : "")@DueDates.Format(due, Card.DueTime, today)
+                        <span class="pm-sr-only">(@DueDates.Describe(dueState))</span>
+                    </span>
+                }
+                else if (Card.StartDate is { } start)
+                {
+                    <span class="pm-badge" title="Start date"><Icon Name="calendar" Size="14" /> Starts @DueDates.Format(start, null, today)</span>
+                }
+                @if (Card.IsComplete && Card.DueDate is null)
+                {
+                    <span class="pm-badge pm-badge-done" title="Complete"><Icon Name="check" Size="14" /> Done</span>
+                }
+                @if (Card.Description.Length > 0)
+                {
+                    <span class="pm-badge" title="Has a description"><Icon Name="text" Size="14" /><span class="pm-sr-only">Has a description</span></span>
+                }
+                @if (Card.Comments.Count > 0)
+                {
+                    <span class="pm-badge" title="@Card.Comments.Count comments"><Icon Name="comment" Size="14" /> @Card.Comments.Count</span>
+                }
+                @if (Card.Attachments.Count > 0)
+                {
+                    <span class="pm-badge" title="@Card.Attachments.Count attachments"><Icon Name="paperclip" Size="14" /> @Card.Attachments.Count</span>
+                }
+                @if (total > 0)
+                {
+                    <span class="pm-badge @(done == total ? "pm-badge-done" : "")" title="Checklist items: @done of @total done"><Icon Name="checklist" Size="14" /> @done/@total</span>
+                }
+                @if (Card.Recurrence is { Enabled: true } r)
+                {
+                    <span class="pm-badge" title="Repeats: @RecurrenceService.Describe(r)"><Icon Name="repeat" Size="14" /><span class="pm-sr-only">Recurring</span></span>
+                }
+            </div>
+        }
+        @if (Board.Settings.ShowCardBadges)
+        {
+            @foreach (var field in Board.CustomFields)
+            {
+                if (field.ShowOnCard && Card.CustomFieldValues.TryGetValue(field.Id, out var value) && value.Length > 0)
+                {
+                    <div class="pm-card-field"><b>@field.Name:</b> @FieldFormat.Display(field, value)</div>
+                }
+            }
+        }
+    </div>
+    <button class="pm-btn pm-btn-subtle pm-btn-sm pm-icon-btn pm-card-quick" aria-label="Card actions for @Card.Title" title="Card actions"
+            @onclick="Context" @onclick:stopPropagation data-no-drag><Icon Name="more" Size="14" /></button>
+</div>
+
+@code {
+    private TaskCard? renderedCard;
+    private DateTimeOffset renderedUpdated;
+    private DateTimeOffset renderedBoardUpdated;
+    private DateTimeOffset renderedNow;
+    private bool renderedBadges;
+
+    [Parameter, EditorRequired] public TaskCard Card { get; set; } = null!;
+    [Parameter, EditorRequired] public Board Board { get; set; } = null!;
+    [Parameter] public DateTimeOffset Now { get; set; }
+    [Parameter] public EventCallback<TaskCard> OnOpen { get; set; }
+    [Parameter] public EventCallback<TaskCard> OnToggleComplete { get; set; }
+    [Parameter] public EventCallback<(TaskCard Card, double X, double Y)> OnContext { get; set; }
+
+    protected override bool ShouldRender()
+    {
+        if (ReferenceEquals(renderedCard, Card) && renderedUpdated == Card.UpdatedAt && renderedBoardUpdated == Board.UpdatedAt
+            && renderedNow == Now && renderedBadges == Board.Settings.ShowCardBadges) return false;
+        renderedCard = Card;
+        renderedUpdated = Card.UpdatedAt;
+        renderedBoardUpdated = Board.UpdatedAt;
+        renderedNow = Now;
+        renderedBadges = Board.Settings.ShowCardBadges;
+        return true;
+    }
+
+    private bool HasBadges(int done, int total, DueState due) =>
+        Card.Priority != Priority.None || Card.DueDate is not null || Card.StartDate is not null || Card.IsComplete || Card.Description.Length > 0
+        || Card.Comments.Count > 0 || Card.Attachments.Count > 0 || total > 0 || Card.Recurrence is { Enabled: true };
+
+    private string AriaLabel(DueState due)
+    {
+        var parts = new List<string> { Card.Title };
+        if (Card.IsComplete) parts.Add("complete");
+        if (Card.Priority != Priority.None) parts.Add($"{Card.Priority} priority");
+        if (due is DueState.Overdue or DueState.DueToday or DueState.DueSoon) parts.Add(DueDates.Describe(due).ToLowerInvariant());
+        return string.Join(", ", parts);
+    }
+
+    private Task Open() => OnOpen.InvokeAsync(Card);
+
+    private Task Toggle() => OnToggleComplete.InvokeAsync(Card);
+
+    private Task Context(MouseEventArgs e) => OnContext.InvokeAsync((Card, e.ClientX, e.ClientY));
+}

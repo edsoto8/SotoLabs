@@ -1,0 +1,74 @@
+@inherits ProjectsComponent
+
+<Modal Title="Labels" OnClose="OnClose">
+    <p class="pm-muted pm-small">Labels belong to this board. Every label shows its name, so cards stay readable without relying on color.</p>
+    @foreach (var label in Board.Labels.ToList())
+    {
+        <div class="pm-row" style="margin-bottom: 6px; flex-wrap: nowrap">
+            @if (editingId == label.Id)
+            {
+                <div style="flex: 1">
+                    <input class="pm-input" @bind="editName" maxlength="60" aria-label="Label name" />
+                    <div style="margin: 6px 0"><ColorPicker @bind-Value="editColor" Label="Label color" /></div>
+                    <div class="pm-row">
+                        <button class="pm-btn pm-btn-primary pm-btn-sm" @onclick="() => Save(label)">Save</button>
+                        <button class="pm-btn pm-btn-sm" @onclick="() => editingId = null">Cancel</button>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <span style="flex: 1; min-width: 0"><LabelChip Label="label" /></span>
+                <span class="pm-small pm-muted">@Store.CardsOf(Board.Id).Count(c => c.LabelIds.Contains(label.Id)) cards</span>
+                <button class="pm-btn pm-btn-subtle pm-btn-sm" @onclick="() => Edit(label)">Edit</button>
+                <button class="pm-btn pm-btn-subtle pm-btn-sm pm-icon-btn" title="Delete label" aria-label="Delete label @label.Name" @onclick="() => Delete(label)"><Icon Name="trash" /></button>
+            }
+        </div>
+    }
+    <hr class="pm-divider" />
+    <form @onsubmit="Add" @onsubmit:preventDefault>
+        <div class="pm-field"><label for="pm-new-label">New label</label>
+            <input id="pm-new-label" class="pm-input" @bind="newName" maxlength="60" placeholder="Name" /></div>
+        <ColorPicker @bind-Value="newColor" Label="New label color" />
+        <div class="pm-modal-foot"><button type="submit" class="pm-btn pm-btn-primary">Create label</button></div>
+    </form>
+</Modal>
+
+@code {
+    private string? editingId;
+    private string editName = "";
+    private string? editColor;
+    private string newName = "";
+    private string? newColor = "blue";
+
+    [Parameter, EditorRequired] public Board Board { get; set; } = null!;
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private void Edit(Label label)
+    {
+        editingId = label.Id;
+        editName = label.Name;
+        editColor = label.Color;
+    }
+
+    private void Save(Label label)
+    {
+        Boards.UpdateLabel(Board, label.Id, editName, editColor ?? label.Color);
+        editingId = null;
+    }
+
+    private void Add()
+    {
+        if (string.IsNullOrWhiteSpace(newName) && newColor is null) return;
+        Boards.AddLabel(Board, newName, newColor ?? "blue");
+        newName = "";
+    }
+
+    private async Task Delete(Label label)
+    {
+        var count = Store.CardsOf(Board.Id).Count(c => c.LabelIds.Contains(label.Id));
+        if (count > 0 && !await Ui.ConfirmAsync("Delete label?", $"“{label.Name}” will be removed from {count} card{(count == 1 ? "" : "s")}.", "Delete label")) return;
+        Boards.DeleteLabel(Board, label.Id);
+        App.ToastWithUndo("Label deleted.");
+    }
+}

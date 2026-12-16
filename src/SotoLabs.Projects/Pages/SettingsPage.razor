@@ -1,0 +1,465 @@
+@page "/projects/settings"
+@layout ProjectsLayout
+@inherits ProjectsComponent
+@inject PersistenceService Persistence
+
+<PageTitle>Settings · Projects · SotoLabs</PageTitle>
+
+<div class="pm-page">
+    <div class="pm-page-narrow pm-settings">
+        <div class="pm-page-title"><h1>Settings &amp; data</h1></div>
+
+        <section class="pm-section pm-panel" aria-labelledby="pm-set-appearance">
+            <h2 id="pm-set-appearance">Appearance</h2>
+            <fieldset class="pm-field" style="border: 0; padding: 0">
+                <legend class="pm-label-text">Theme</legend>
+                <div class="pm-row">
+                    @foreach (var mode in Enum.GetValues<ThemeMode>())
+                    {
+                        <label class="pm-check"><input type="radio" name="pm-theme" checked="@(Ui.Preferences.Theme == mode)" @onchange="() => Ui.SetThemeAsync(mode)" /> @mode</label>
+                    }
+                </div>
+            </fieldset>
+            <label class="pm-check"><input type="checkbox" checked="@Ui.Preferences.CompactCards" @onchange="ToggleCompact" /> Compact cards on boards</label>
+        </section>
+
+        <section class="pm-section pm-panel" aria-labelledby="pm-set-storage">
+            <h2 id="pm-set-storage">Storage</h2>
+            <p>Everything is stored only in this browser (IndexedDB) on this device. Nothing is uploaded anywhere. Clearing this site's data in your browser settings deletes your projects, so download a backup regularly.</p>
+            <dl class="pm-dl">
+                <dt>Save status</dt><dd>@SaveText</dd>
+                <dt>Content</dt><dd>@Text.Count(Store.Workspaces.Count, "workspace") · @Text.Count(Store.Boards.Count, "board") · @Text.Count(Store.Lists.Count, "list") · @Text.Count(Store.Cards.Count, "card") · @Text.Count(Store.Templates.Values.Count(t => !t.IsBuiltIn), "custom template")</dd>
+                @if (storage is { Supported: true })
+                {
+                    <dt>Used by this site</dt><dd>@Bytes(storage.Usage) of about @Bytes(storage.Quota) available</dd>
+                }
+                <dt>Attachments</dt><dd>@(filesBytes is null ? "…" : Bytes(filesBytes.Value))</dd>
+                <dt>Persistent storage</dt>
+                <dd>
+                    @if (storage?.Persisted == true) { <span>Granted: the browser will not clear this data automatically.</span> }
+                    else
+                    {
+                        <span>Not granted: the browser may clear data under storage pressure.</span>
+                        <button class="pm-btn pm-btn-sm" style="margin-left: 6px" @onclick="RequestPersistence">Request</button>
+                    }
+                </dd>
+            </dl>
+            <div class="pm-row">
+                <button class="pm-btn pm-btn-sm" @onclick="CleanFiles"><Icon Name="trash" Size="14" /> Remove unused attachment files</button>
+                <span class="pm-small pm-muted">Deletes stored files no card or board uses any more. Clears undo history.</span>
+            </div>
+        </section>
+
+        <section class="pm-section pm-panel" aria-labelledby="pm-set-prefs">
+            <h2 id="pm-set-prefs">Limits</h2>
+            <div class="pm-row" style="align-items: flex-end">
+                <div class="pm-field">
+                    <label for="pm-set-max">Maximum attachment size (MB)</label>
+                    <input id="pm-set-max" type="number" min="1" max="50" class="pm-input" style="width: 120px" value="@(Store.Settings.MaxAttachmentBytes / (1024 * 1024))" @onchange="MaxSizeChanged" />
+                </div>
+                <div class="pm-field">
+                    <label for="pm-set-undo">Undo steps kept</label>
+                    <input id="pm-set-undo" type="number" min="10" max="200" class="pm-input" style="width: 120px" value="@Store.Settings.UndoDepth" @onchange="UndoDepthChanged" />
+                </div>
+            </div>
+            <p class="pm-small pm-muted">Allowed attachment types: images, text, Markdown, CSV, JSON, PDF, office documents and archives. Files are stored, never opened or executed by the app.</p>
+        </section>
+
+        <section class="pm-section pm-panel" aria-labelledby="pm-set-backup">
+            <h2 id="pm-set-backup">Backup &amp; export</h2>
+            <p>A backup contains all workspaces, boards, lists, cards, custom templates, activity and settings.</p>
+            <div class="pm-row">
+                <button class="pm-btn pm-btn-primary" @onclick="() => Backup(true)"><Icon Name="download" /> Download full backup (with attachments)</button>
+                <button class="pm-btn" @onclick="() => Backup(false)"><Icon Name="download" /> Data only (smaller)</button>
+            </div>
+            <p class="pm-small pm-muted">Single boards can be exported as JSON or CSV from the board menu, and workspaces from the workspace page.</p>
+        </section>
+
+        <section class="pm-section pm-panel" id="import" aria-labelledby="pm-set-import">
+            <h2 id="pm-set-import">Import</h2>
+            <p>Import a backup or export from this app, or a board exported from Trello as JSON. You see a preview first. Imports are added as copies with new ids and never change your existing data, unless you choose to restore a full backup.</p>
+            <label class="pm-btn" style="cursor: pointer"><Icon Name="upload" /> Choose a JSON file…
+                <input type="file" accept=".json,application/json" class="pm-sr-only" @ref="importInput" @onchange="PickImport" /></label>
+            <span class="pm-small pm-muted" style="margin-left: 8px">To import CSV, open a board and use “Import CSV” in its menu.</span>
+
+            @if (reading) { <p class="pm-muted">Reading…</p> }
+            @if (preview is not null)
+            {
+                <div class="pm-import-preview" aria-live="polite">
+                    <h3>@importName</h3>
+                    <p class="pm-small pm-muted">@FormatText(preview) · @Bytes(importSize)@(preview.ExportedAt is { } at ? " · exported " + at.ToLocalTime().ToString("MMM d, yyyy HH:mm", CultureInfo.InvariantCulture) : "")</p>
+                    @foreach (var e in preview.Errors) { <p class="pm-error-text">@e</p> }
+                    @if (preview.IsValid)
+                    {
+                        <table class="pm-table pm-table-compact">
+                            <tbody>
+                                <tr><th scope="row">Workspaces</th><td>@preview.WorkspaceCount</td><th scope="row">Boards</th><td>@preview.BoardCount</td></tr>
+                                <tr><th scope="row">Lists</th><td>@preview.ListCount</td><th scope="row">Cards</th><td>@preview.CardCount</td></tr>
+                                <tr><th scope="row">Checklists</th><td>@preview.ChecklistCount</td><th scope="row">Labels</th><td>@preview.LabelCount</td></tr>
+                                <tr><th scope="row">Comments</th><td>@preview.CommentCount</td><th scope="row">Attachments</th><td>@preview.AttachmentCount (@importFiles embedded file@(importFiles == 1 ? "" : "s"))</td></tr>
+                            </tbody>
+                        </table>
+                        @if (preview.BoardNames.Count > 0)
+                        {
+                            <p class="pm-small">Boards: @string.Join(", ", preview.BoardNames.Take(12))@(preview.BoardNames.Count > 12 ? $" and {preview.BoardNames.Count - 12} more" : "")</p>
+                        }
+                        @if (preview.Warnings.Count > 0)
+                        {
+                            <details class="pm-warnings" open="@(preview.Warnings.Count <= 5)">
+                                <summary>@preview.Warnings.Count note@(preview.Warnings.Count == 1 ? "" : "s")</summary>
+                                <ul>@foreach (var w in preview.Warnings.Take(100)) { <li>@w</li> }</ul>
+                            </details>
+                        }
+                        @if (preview.AttachmentCount > 0 && importFiles == 0)
+                        {
+                            <p class="pm-small pm-muted">This file has no embedded attachment files. File attachments are imported as entries; their files are only available if they are still stored in this browser.</p>
+                        }
+
+                        @if (preview.RequiresTargetWorkspace)
+                        {
+                            <div class="pm-field" style="max-width: 360px">
+                                <label for="pm-imp-ws">Add to workspace</label>
+                                <select id="pm-imp-ws" class="pm-select" @bind="targetWorkspaceId">
+                                    @foreach (var w in Store.OrderedWorkspaces().Where(w => !w.IsArchived)) { <option value="@w.Id">@w.Name</option> }
+                                </select>
+                            </div>
+                        }
+                        else
+                        {
+                            <p class="pm-small">The imported workspaces are added next to your existing ones.</p>
+                        }
+                        <div class="pm-row">
+                            <button class="pm-btn pm-btn-primary" disabled="@busy" @onclick="ImportCopies">Import as copies</button>
+                            @if (preview.CanReplaceAll)
+                            {
+                                <button class="pm-btn pm-btn-danger" disabled="@busy" @onclick="ReplaceAll">Replace all my data with this backup…</button>
+                            }
+                            <button class="pm-btn" @onclick="CancelImport">Cancel</button>
+                        </div>
+                        @if (preview.CanReplaceAll)
+                        {
+                            <label class="pm-check pm-small" style="margin-top: 6px"><input type="checkbox" @bind="backupBeforeReplace" /> Download a backup of my current data before replacing it</label>
+                        }
+                    }
+                    else
+                    {
+                        <button class="pm-btn" @onclick="CancelImport">Close</button>
+                    }
+                </div>
+            }
+        </section>
+
+        <section class="pm-section pm-panel" aria-labelledby="pm-set-templates">
+            <h2 id="pm-set-templates">Custom templates</h2>
+            @{ var custom = Templates.All().Where(t => !t.IsBuiltIn).ToList(); }
+            @if (custom.Count == 0)
+            {
+                <p class="pm-muted">No custom templates yet. Open a board and choose “Save as template” in its menu.</p>
+            }
+            else
+            {
+                <ul class="pm-plain-list">
+                    @foreach (var t in custom)
+                    {
+                        <li class="pm-row" @key="t.Id" style="justify-content: space-between">
+                            <span><strong>@t.Name</strong> <span class="pm-small pm-muted">@t.Lists.Count lists · @t.Cards.Count cards · @t.Labels.Count labels</span>
+                                @if (t.Description.Length > 0) { <br /><span class="pm-small">@t.Description</span> }</span>
+                            <span class="pm-row" style="gap: 4px">
+                                <button class="pm-btn pm-btn-sm" @onclick="() => RenameTemplate(t)">Rename</button>
+                                <button class="pm-btn pm-btn-sm pm-btn-danger" @onclick="() => DeleteTemplate(t)">Delete</button>
+                            </span>
+                        </li>
+                    }
+                </ul>
+            }
+        </section>
+
+        <section class="pm-section pm-panel pm-danger-zone" aria-labelledby="pm-set-danger">
+            <h2 id="pm-set-danger">Delete data</h2>
+            <p>Archived items can be restored or permanently deleted on the <a href="projects/archive">Archive</a> page. Workspaces and boards can be deleted from their menus.</p>
+            <button class="pm-btn pm-btn-danger" @onclick="DeleteEverything"><Icon Name="trash" /> Delete all project data in this browser…</button>
+            <p class="pm-small pm-muted">Removes every workspace, board, card, template, attachment file, activity entry and unsaved draft. Theme preferences are kept. This cannot be undone.</p>
+        </section>
+    </div>
+</div>
+
+@if (renaming is not null)
+{
+    <Modal Title="Rename template" OnClose="() => renaming = null" FocusSelector="#pm-tpl-name">
+        <ChildContent>
+            <div class="pm-field"><label for="pm-tpl-name">Name</label><input id="pm-tpl-name" class="pm-input" @bind="renameName" maxlength="120" /></div>
+            <div class="pm-field"><label for="pm-tpl-desc">Description</label><textarea id="pm-tpl-desc" class="pm-textarea" @bind="renameDescription" maxlength="1000"></textarea></div>
+        </ChildContent>
+        <Footer>
+            <button class="pm-btn" @onclick="() => renaming = null">Cancel</button>
+            <button class="pm-btn pm-btn-primary" disabled="@string.IsNullOrWhiteSpace(renameName)" @onclick="SaveRename">Save</button>
+        </Footer>
+    </Modal>
+}
+
+@code {
+    private StorageInfo? storage;
+    private double? filesBytes;
+    private ElementReference importInput;
+    private bool reading;
+    private bool busy;
+    private ImportPreview? preview;
+    private string importName = "";
+    private long importSize;
+    private int importFiles;
+    private string? targetWorkspaceId;
+    private bool backupBeforeReplace = true;
+    private BoardTemplate? renaming;
+    private string renameName = "";
+    private string renameDescription = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        Persistence.StateChanged += OnPersistenceChanged;
+        await RefreshStorage();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && new Uri(Nav.Uri).Fragment == "#import") await Js.Call("scrollIntoView", "#import");
+    }
+
+    private void OnPersistenceChanged() => InvokeAsync(StateHasChanged);
+
+    private async Task RefreshStorage()
+    {
+        try
+        {
+            storage = await Js.StorageInfo();
+            filesBytes = await Js.Call<double>("filesSize");
+        }
+        catch (JSException)
+        {
+            storage = null;
+        }
+    }
+
+    private string SaveText => Persistence.State switch
+    {
+        SaveState.Saved => Persistence.LastSavedAt is { } t ? $"All changes saved ({t.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture)})" : "All changes saved",
+        SaveState.Pending or SaveState.Saving => "Saving…",
+        SaveState.Failed => "Saving failed: " + (Persistence.LastError ?? "unknown error"),
+        SaveState.Conflict => "Changed in another tab: choose which version to keep in the banner above",
+        _ => "Loading…",
+    };
+
+    private static string Bytes(double bytes) =>
+        bytes >= 1073741824 ? $"{bytes / 1073741824:0.##} GB" : bytes >= 1048576 ? $"{bytes / 1048576:0.#} MB" : bytes >= 1024 ? $"{bytes / 1024:0.#} KB" : $"{bytes:0} B";
+
+    private static string FormatText(ImportPreview p) => p.Format switch
+    {
+        ImportFormat.SotoLabs => p.Scope switch
+        {
+            ExportScope.All => $"Full backup (format version {p.SchemaVersion})",
+            ExportScope.Workspace => "Workspace export",
+            _ => "Board export",
+        },
+        ImportFormat.Trello => "Trello board export",
+        _ => "Unrecognised file",
+    };
+
+    private async Task ToggleCompact()
+    {
+        Ui.Preferences.CompactCards = !Ui.Preferences.CompactCards;
+        await Ui.SavePreferencesAsync();
+        Ui.Notify();
+    }
+
+    private async Task RequestPersistence()
+    {
+        var granted = await Js.RequestPersistence();
+        Ui.ShowToast(granted ? "Persistent storage granted." : "The browser did not grant persistent storage. Browsers usually grant it to sites you use often or have installed.",
+            granted ? ToastKind.Success : ToastKind.Info);
+        await RefreshStorage();
+    }
+
+    private async Task CleanFiles()
+    {
+        if (Store.CanUndo && !await Ui.ConfirmAsync("Remove unused files?", "Undo history will be cleared, because undoing could otherwise bring back an attachment whose file was removed.", "Remove files", danger: false)) return;
+        if (!await Persistence.FlushAsync()) { Ui.ShowToast("Save your changes first (saving failed).", ToastKind.Error); return; }
+        Store.ClearHistory();
+        var removed = await Persistence.CollectGarbageFilesAsync();
+        Ui.ShowToast(removed == 0 ? "No unused files found." : $"Removed {removed} unused file{(removed == 1 ? "" : "s")}.", ToastKind.Success);
+        await RefreshStorage();
+    }
+
+    private void MaxSizeChanged(ChangeEventArgs e)
+    {
+        if (!int.TryParse(e.Value?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var mb)) return;
+        mb = Math.Clamp(mb, 1, 50);
+        Store.UpdateSettings(s => s.MaxAttachmentBytes = mb * 1024L * 1024L);
+    }
+
+    private void UndoDepthChanged(ChangeEventArgs e)
+    {
+        if (!int.TryParse(e.Value?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var depth)) return;
+        Store.UpdateSettings(s => s.UndoDepth = Math.Clamp(depth, 10, 200));
+    }
+
+    // ------------------------------------------------------------------ backup
+
+    private async Task Backup(bool withFiles)
+    {
+        var json = ExportService.ExportAll(Store);
+        var name = FileNames.Backup(Store.Clock.Now);
+        if (withFiles)
+        {
+            var count = await Js.Call<int>("downloadBackupWithFiles", name, json, ExportService.ReferencedFileIds(Store));
+            Ui.ShowToast($"Backup downloaded with {count} attachment file{(count == 1 ? "" : "s")}.", ToastKind.Success);
+        }
+        else
+        {
+            await Js.DownloadText(name, json, "application/json");
+            Ui.ShowToast("Backup downloaded (without attachment files).", ToastKind.Success);
+        }
+    }
+
+    // ------------------------------------------------------------------ import
+
+    private async Task PickImport()
+    {
+        preview = null;
+        reading = true;
+        StateHasChanged();
+        try
+        {
+            var picked = await Js.ReadImportFile(importInput);
+            if (picked is null) return;
+            importName = picked.Name;
+            importSize = picked.Size;
+            importFiles = picked.FileCount;
+            preview = ImportService.Preview(picked.Text);
+            targetWorkspaceId = Store.OrderedWorkspaces().FirstOrDefault(w => !w.IsArchived)?.Id;
+        }
+        finally
+        {
+            reading = false;
+        }
+    }
+
+    private async Task CancelImport()
+    {
+        preview = null;
+        await Js.Call("clearPendingImport");
+    }
+
+    private async Task<int> RestoreFiles()
+    {
+        if (importFiles == 0 || preview is null) return 0;
+        try
+        {
+            return await Js.Call<int>("restorePendingImportFiles", preview.FileIds, AttachmentRules.MaxRestoreBytes, AttachmentRules.AllowedExtensions);
+        }
+        catch (JSException ex)
+        {
+            Ui.ShowToast("Some attachment files could not be stored: " + ex.Message, ToastKind.Error);
+            return 0;
+        }
+    }
+
+    private async Task ImportCopies()
+    {
+        if (preview is null || busy) return;
+        if (preview.RequiresTargetWorkspace && Store.FindWorkspace(targetWorkspaceId ?? "") is null)
+        {
+            Ui.ShowToast("Choose a workspace to import into.", ToastKind.Error);
+            return;
+        }
+        busy = true;
+        try
+        {
+            var files = await RestoreFiles();
+            ImportResult? result = null;
+            if (!Try(() => result = ImportService.ImportAsCopies(Store, preview, preview.RequiresTargetWorkspace ? targetWorkspaceId : null)) || result is null) return;
+            preview = null;
+            var saved = await Persistence.FlushAsync();
+            var what = result.BoardIds.Count == 1 ? "1 board" : $"{result.BoardIds.Count} boards";
+            Ui.ShowToast(saved ? $"Imported {what} with {result.Counts.Cards} cards{(files > 0 ? $" and {files} files" : "")}." : "Imported, but saving failed. Your data is still open in this tab; try again.",
+                saved ? ToastKind.Success : ToastKind.Error, "Undo", () => { App.Undo(); return Task.CompletedTask; });
+            if (result.BoardIds.Count == 1) Nav.NavigateTo($"projects/b/{result.BoardIds[0]}");
+            else if (result.WorkspaceIds.Count == 1) Nav.NavigateTo($"projects/w/{result.WorkspaceIds[0]}");
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task ReplaceAll()
+    {
+        if (preview is null || busy || !preview.CanReplaceAll) return;
+        if (!await Ui.ConfirmAsync("Replace all data?",
+                $"Everything in this browser ({Store.Boards.Count} boards, {Store.Cards.Count} cards) will be replaced by the backup ({preview.BoardCount} boards, {preview.CardCount} cards). This cannot be undone. Type REPLACE to confirm.",
+                "Replace all data", danger: true, requireText: "REPLACE")) return;
+        busy = true;
+        try
+        {
+            if (backupBeforeReplace)
+            {
+                await Js.Call<int>("downloadBackupWithFiles", FileNames.Backup(Store.Clock.Now, "before-restore"), ExportService.ExportAll(Store), ExportService.ReferencedFileIds(Store));
+            }
+            var files = await RestoreFiles();
+            if (!Try(() => ImportService.ReplaceAll(Store, preview))) return;
+            preview = null;
+            var saved = await Persistence.FlushAsync(force: true);
+            Ui.OpenCard(null);
+            Ui.ShowToast(saved ? $"Backup restored{(files > 0 ? $" with {files} files" : "")}." : "Restored in this tab, but saving failed. Don't close the tab; try again from the banner.",
+                saved ? ToastKind.Success : ToastKind.Error);
+            Nav.NavigateTo("projects");
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    // ------------------------------------------------------------------ templates
+
+    private void RenameTemplate(BoardTemplate t)
+    {
+        renaming = t;
+        renameName = t.Name;
+        renameDescription = t.Description;
+    }
+
+    private void SaveRename()
+    {
+        if (renaming is null) return;
+        if (Try(() => Templates.Rename(renaming, renameName, renameDescription))) renaming = null;
+    }
+
+    private async Task DeleteTemplate(BoardTemplate t)
+    {
+        if (!await Ui.ConfirmAsync("Delete template?", $"The template “{t.Name}” will be deleted. Boards created from it are not affected.", "Delete template")) return;
+        Templates.Delete(t);
+        App.ToastWithUndo($"Deleted template “{t.Name}”.");
+    }
+
+    // ------------------------------------------------------------------ delete all
+
+    private async Task DeleteEverything()
+    {
+        if (!await Ui.ConfirmAsync("Delete all project data?",
+                $"This permanently deletes {Store.Workspaces.Count} workspaces, {Store.Boards.Count} boards and {Store.Cards.Count} cards, with all attachments, from this browser. Download a backup first if you may need them. Type DELETE to confirm.",
+                "Delete everything", danger: true, requireText: "DELETE")) return;
+        Ui.OpenCard(null);
+        await Persistence.ClearAllAsync();
+        await Js.Call<int>("clearDrafts");
+        Workspaces.EnsureDefaultWorkspace();
+        await Persistence.FlushAsync(force: true);
+        Ui.ShowToast("All project data was deleted. A fresh “Personal” workspace was created.", ToastKind.Success);
+        await RefreshStorage();
+        Nav.NavigateTo("projects");
+    }
+
+    public override void Dispose()
+    {
+        Persistence.StateChanged -= OnPersistenceChanged;
+        base.Dispose();
+    }
+}

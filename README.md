@@ -12,6 +12,10 @@ A simple [Blazor WebAssembly](https://learn.microsoft.com/aspnet/core/blazor/) a
   undo, zoom, light and dark themes, and session recovery. Nothing is uploaded.
   See [docs/notepad](docs/notepad/README.md).
 - **Rocket Hop** (`/rocket-hop`) – one-button arcade game: fire the thrusters (tap, click or Space) to steer a rocket through gaps in the barriers. Your best score is saved in the browser.
+- **Projects** (`/projects`) – a private, local-first project board: workspaces, boards, lists and cards
+  with drag and drop, checklists, attachments, labels, due dates, filters, search, table / calendar /
+  timeline / dashboard views, templates, automation rules, recurring cards, undo/redo, import/export and
+  backups. All data stays in the browser (IndexedDB). See [docs/projects](docs/projects/README.md).
 - **CSV Explorer** (`/csv-explorer`) – explore, filter, profile, pivot, chart, query with SQL and transform CSV data, entirely in the browser (nothing is uploaded). It is a separate TypeScript app in [`src/CsvExplorer`](src/CsvExplorer/README.md), embedded in the page.
 
 ## Run locally
@@ -30,12 +34,14 @@ development server.
 ## Tests
 
 ```bash
-dotnet test SotoLabs.slnx        # unit and component tests (xUnit + bUnit)
+dotnet test SotoLabs.slnx        # unit and component tests (xUnit + bUnit) for Notepad and Projects
 scripts/e2e.sh                   # publishes Release and runs the Notepad browser tests (Playwright, Chromium)
+cd tests/SotoLabs.Projects.E2E && npm ci && npm run publish-site && npm test   # Projects browser tests
 ```
 
-The browser tests need Node.js 20+ and Playwright: run `npm install --prefix tests/e2e`, then
-`npx --prefix tests/e2e playwright install chromium`.
+The Notepad browser tests need Node.js 20+ and Playwright: run `npm install --prefix tests/e2e`, then
+`npx --prefix tests/e2e playwright install chromium`. See
+[docs/projects/DEPLOYMENT.md](docs/projects/DEPLOYMENT.md) for the Projects tests.
 
 ## Deploy to GitHub Pages
 

@@ -1,0 +1,179 @@
+@inherits LayoutComponentBase
+@implements IAsyncDisposable
+@inject ProjectsApp App
+@inject UiState Ui
+@inject ProjectStore Store
+@inject PersistenceService Persistence
+@inject ProjectsJs Js
+
+<HeadContent>
+    <link rel="stylesheet" href="_content/SotoLabs.Projects/projects.css" />
+    <link rel="stylesheet" href="_content/SotoLabs.Projects/views.css" />
+    <meta name="theme-color" content="#0c66e4" />
+</HeadContent>
+
+<div class="pm-app" data-theme="@Ui.EffectiveTheme">
+    @if (App.StartupError is not null)
+    {
+        <div class="pm-loading">
+            <div style="max-width: 520px; text-align: center">
+                <h1>Projects could not start</h1>
+                <p>@App.StartupError</p>
+                <p class="pm-muted">Projects stores its data in this browser (IndexedDB). Private browsing modes and some
+                    privacy settings block it. Allow site data for this site and reload.</p>
+                <a class="pm-btn" href="">Back to SotoLabs</a>
+            </div>
+        </div>
+    }
+    else if (!App.IsReady)
+    {
+        <div class="pm-loading" aria-live="polite"><div style="display:grid;justify-items:center;gap:10px"><div class="pm-spinner"></div>Loading your projects…</div></div>
+    }
+    else
+    {
+        <AppHeader />
+        @if (Persistence.State == SaveState.Conflict)
+        {
+            <div class="pm-banner" role="alert">
+                <strong>Another tab changed the same data.</strong>
+                <span>Saving is paused in this tab so nothing is overwritten silently.</span>
+                <button class="pm-btn pm-btn-sm pm-btn-primary" @onclick="ReloadLatest">Load the latest (discard my recent changes)</button>
+                <button class="pm-btn pm-btn-sm" @onclick="KeepMine">Keep my version (overwrite)</button>
+            </div>
+        }
+        else if (Persistence.State == SaveState.Failed)
+        {
+            <div class="pm-banner" role="alert">
+                <strong>Save failed.</strong> <span>@Persistence.LastError</span>
+                <button class="pm-btn pm-btn-sm" @onclick="Retry">Try again</button>
+                <a class="pm-btn pm-btn-sm" href="projects/settings">Storage settings</a>
+            </div>
+        }
+        <div class="pm-body">
+            <Sidebar />
+            <main class="pm-main" id="pm-main">
+                @Body
+            </main>
+        </div>
+        @if (Ui.OpenCardId is { } cardId && Store.FindCard(cardId) is { } card)
+        {
+            <CardDialog @key="cardId" Card="card" />
+        }
+        @if (Ui.SearchOpen)
+        {
+            <SearchDialog />
+        }
+        @if (Ui.ShortcutsOpen)
+        {
+            <ShortcutsDialog />
+        }
+        <ConfirmHost />
+        <Toasts />
+    }
+</div>
+
+@code {
+    private DotNetObjectReference<ProjectsLayout>? selfRef;
+
+    protected override void OnInitialized()
+    {
+        Ui.Changed += Refresh;
+        Persistence.StateChanged += Refresh;
+        Persistence.ReloadedFromOtherTab += OnReloaded;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        selfRef = DotNetObjectReference.Create(this);
+        await App.InitializeAsync();
+        await Js.Call("setThemeAttribute", Ui.EffectiveTheme);
+        await Js.Call("watchTheme", selfRef);
+        await Js.Call("registerShortcuts", selfRef);
+        StateHasChanged();
+    }
+
+    private void Refresh() => InvokeAsync(StateHasChanged);
+
+    private void OnReloaded() => Ui.ShowToast("Updated with changes made in another tab.");
+
+    [JSInvokable]
+    public async Task OnSystemThemeChanged(bool dark)
+    {
+        Ui.SystemDark = dark;
+        await Js.Call("setThemeAttribute", Ui.EffectiveTheme);
+        Ui.Notify();
+    }
+
+    [JSInvokable]
+    public async Task OnShortcut(string action)
+    {
+        await InvokeAsync(() =>
+        {
+            switch (action)
+            {
+                case "escape":
+                    if (Ui.Confirmation is not null) Ui.ResolveConfirmation(false);
+                    else if (Ui.SearchOpen) { Ui.SearchOpen = false; Ui.Notify(); }
+                    else if (Ui.ShortcutsOpen) { Ui.ShortcutsOpen = false; Ui.Notify(); }
+                    else if (Ui.OpenCardId is not null) Ui.OpenCard(null);
+                    else if (Ui.FiltersOpen) { Ui.FiltersOpen = false; Ui.Notify(); }
+                    break;
+                case "undo":
+                    if (Ui.Confirmation is null) App.Undo();
+                    break;
+                case "redo":
+                    if (Ui.Confirmation is null) App.Redo();
+                    break;
+                case "search":
+                    Ui.SearchOpen = true;
+                    Ui.Notify();
+                    break;
+                case "help":
+                    Ui.ShortcutsOpen = !Ui.ShortcutsOpen;
+                    Ui.Notify();
+                    break;
+                case "filter":
+                    if (!Ui.AnyDialogOpen) { Ui.FiltersOpen = !Ui.FiltersOpen; Ui.Notify(); }
+                    break;
+                case "new-card":
+                    if (!Ui.AnyDialogOpen && Ui.NewCardHandler is { } handler) return handler();
+                    break;
+            }
+            return Task.CompletedTask;
+        });
+    }
+
+    private async Task Retry() => await Persistence.FlushAsync();
+
+    private async Task ReloadLatest()
+    {
+        await Persistence.ReloadAsync();
+        Ui.ShowToast("Loaded the latest saved data.");
+    }
+
+    private async Task KeepMine()
+    {
+        if (await Ui.ConfirmAsync("Overwrite saved data?", "Your version in this tab will replace the changes saved by the other tab.", "Overwrite"))
+        {
+            if (await Persistence.OverwriteAsync()) Ui.ShowToast("Saved your version.", ToastKind.Success);
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Ui.Changed -= Refresh;
+        Persistence.StateChanged -= Refresh;
+        Persistence.ReloadedFromOtherTab -= OnReloaded;
+        try
+        {
+            await Js.Call("unregisterShortcuts");
+            await Js.Call("clearThemeAttribute");
+            await Persistence.FlushAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        selfRef?.Dispose();
+    }
+}

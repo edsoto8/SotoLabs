@@ -1,0 +1,63 @@
+@* Accessible modal dialog: role=dialog, focus moves into it. Backdrop click and Escape close it (Escape clicks the data-modal-close button, see projects.js). *@
+@inject ProjectsJs Js
+
+<div class="pm-modal-backdrop pm-modal-open" @onmousedown="BackdropDown" @onmouseup="BackdropUp" @onclick="BackdropClick">
+    <div class="pm-modal @Class" role="dialog" aria-modal="true" aria-labelledby="@titleId" tabindex="-1" id="@dialogId"
+         @onmousedown:stopPropagation @onmouseup:stopPropagation @onclick:stopPropagation>
+        @if (HeaderContent is not null)
+        {
+            @HeaderContent
+        }
+        else
+        {
+            <div class="pm-modal-head">
+                <h2 id="@titleId">@Title</h2>
+                <button class="pm-btn pm-btn-subtle pm-icon-btn" data-modal-close @onclick="Close" aria-label="Close" title="Close (Esc)"><Icon Name="x" /></button>
+            </div>
+        }
+        @ChildContent
+        @if (Footer is not null)
+        {
+            <div class="pm-modal-foot">@Footer</div>
+        }
+    </div>
+</div>
+
+@code {
+    private static int counter;
+    private readonly string dialogId = "pm-dlg-" + Interlocked.Increment(ref counter);
+    private string titleId => dialogId + "-title";
+    private bool downOnBackdrop;
+
+    [Parameter] public string Title { get; set; } = "";
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public RenderFragment? HeaderContent { get; set; }
+    [Parameter] public RenderFragment? Footer { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public bool AutoFocus { get; set; } = true;
+    /// <summary>A selector to focus when opened, instead of the dialog itself.</summary>
+    [Parameter] public string? FocusSelector { get; set; }
+
+    public string TitleId => titleId;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && AutoFocus)
+        {
+            await Js.Focus(FocusSelector ?? "#" + dialogId);
+        }
+    }
+
+    private void BackdropDown() => downOnBackdrop = true;
+    private void BackdropUp() { }
+
+    // Only close when the press started on the backdrop too (so selecting text and releasing outside doesn't close).
+    private async Task BackdropClick()
+    {
+        if (downOnBackdrop) await Close();
+        downOnBackdrop = false;
+    }
+
+    private Task Close() => OnClose.InvokeAsync();
+}

@@ -1,0 +1,132 @@
+@page "/projects/w/{WorkspaceId}"
+@layout ProjectsLayout
+@inherits ProjectsComponent
+
+<PageTitle>@(workspace?.Name ?? "Workspace") · Projects · SotoLabs</PageTitle>
+
+<div class="pm-page">
+    <div class="pm-page-narrow">
+        @if (workspace is null)
+        {
+            <div class="pm-empty"><strong>Workspace not found</strong>It may have been deleted. <a href="projects">Back to boards</a></div>
+        }
+        else
+        {
+            <div class="pm-page-title">
+                <WorkspaceAvatar Workspace="workspace" Large="true" />
+                <div style="flex: 1; min-width: 200px">
+                    <h1>@workspace.Name @if (workspace.IsArchived) { <span class="pm-label pm-label-gray">Archived</span> }</h1>
+                    @if (workspace.Description.Length > 0) { <div class="pm-muted">@workspace.Description</div> }
+                    <div class="pm-small pm-muted">Created @workspace.CreatedAt.ToLocalTime().ToString("d MMM yyyy", CultureInfo.InvariantCulture) · Updated @workspace.UpdatedAt.ToLocalTime().ToString("d MMM yyyy, HH:mm", CultureInfo.InvariantCulture)</div>
+                </div>
+                <button class="pm-btn" @onclick="() => editing = true">Edit</button>
+                <Popover ButtonClass="pm-btn pm-icon-btn" AlignRight="true" AriaLabel="Workspace actions" Tooltip="Workspace actions">
+                    <Button><Icon Name="more" /></Button>
+                    <ChildContent Context="pop">
+                        <button class="pm-menu-item" @onclick="async () => { await pop.Close(); Duplicate(); }"><Icon Name="copy" /> Duplicate workspace</button>
+                        <button class="pm-menu-item" @onclick="async () => { await pop.Close(); await Export(); }"><Icon Name="download" /> Export workspace (JSON)</button>
+                        <button class="pm-menu-item" @onclick="async () => { await pop.Close(); MoveUp(); }"><Icon Name="chevron-left" /> Move up in sidebar</button>
+                        <button class="pm-menu-item" @onclick="async () => { await pop.Close(); MoveDown(); }"><Icon Name="chevron-right" /> Move down in sidebar</button>
+                        <div class="pm-menu-sep"></div>
+                        @if (workspace.IsArchived)
+                        {
+                            <button class="pm-menu-item" @onclick="async () => { await pop.Close(); Workspaces.Restore(workspace); }"><Icon Name="undo" /> Restore workspace</button>
+                        }
+                        else
+                        {
+                            <button class="pm-menu-item" @onclick="async () => { await pop.Close(); Archive(); }"><Icon Name="archive" /> Archive workspace</button>
+                        }
+                        <button class="pm-menu-item pm-danger" @onclick="async () => { await pop.Close(); await Delete(); }"><Icon Name="trash" /> Delete workspace…</button>
+                    </ChildContent>
+                </Popover>
+            </div>
+
+            <section class="pm-section">
+                <div class="pm-section-head"><h2>Boards</h2><span class="pm-spacer"></span>
+                    <button class="pm-btn pm-btn-primary pm-btn-sm" @onclick="() => creatingBoard = true"><Icon Name="plus" /> Create board</button></div>
+                <div class="pm-tiles">
+                    @foreach (var board in Store.BoardsIn(workspace.Id).Where(b => !b.IsArchived))
+                    {
+                        <BoardTile @key="board.Id" Board="board" Meta="@($"{Store.VisibleCardsOf(board.Id).Count} cards")" />
+                    }
+                    <button class="pm-tile pm-tile-new" @onclick="() => creatingBoard = true">Create new board</button>
+                </div>
+            </section>
+
+            var archived = Store.BoardsIn(workspace.Id).Where(b => b.IsArchived).ToList();
+            @if (archived.Count > 0)
+            {
+                <section class="pm-section">
+                    <div class="pm-section-head"><h2>Archived boards</h2></div>
+                    <div class="pm-tiles">
+                        @foreach (var board in archived) { <BoardTile @key="board.Id" Board="board" Meta="Archived" /> }
+                    </div>
+                </section>
+            }
+        }
+    </div>
+</div>
+
+@if (editing && workspace is not null)
+{
+    <WorkspaceDialog Workspace="workspace" OnClose="() => editing = false" />
+}
+@if (creatingBoard && workspace is not null)
+{
+    <CreateBoardDialog WorkspaceId="@workspace.Id" OnClose="() => creatingBoard = false" />
+}
+
+@code {
+    private Workspace? workspace;
+    private bool editing;
+    private bool creatingBoard;
+
+    [Parameter] public string WorkspaceId { get; set; } = "";
+
+    protected override void OnParametersSet() => workspace = Store.FindWorkspace(WorkspaceId);
+
+    protected override void OnStoreChanged() => InvokeAsync(() => { workspace = Store.FindWorkspace(WorkspaceId); StateHasChanged(); });
+
+    private void Duplicate()
+    {
+        var copy = Workspaces.Duplicate(workspace!);
+        App.ToastWithUndo($"Duplicated as “{copy.Name}”.");
+        Nav.NavigateTo($"projects/w/{copy.Id}");
+    }
+
+    private void Archive()
+    {
+        Workspaces.Archive(workspace!);
+        App.ToastWithUndo($"Archived “{workspace!.Name}”. Find it in the archive.");
+    }
+
+    private void MoveUp()
+    {
+        var index = Store.OrderedWorkspaces().Where(w => !w.IsArchived).ToList().FindIndex(w => w.Id == workspace!.Id);
+        if (index > 0) Workspaces.Move(workspace!, index - 1);
+    }
+
+    private void MoveDown()
+    {
+        var index = Store.OrderedWorkspaces().Where(w => !w.IsArchived).ToList().FindIndex(w => w.Id == workspace!.Id);
+        Workspaces.Move(workspace!, index + 1);
+    }
+
+    private async Task Export()
+    {
+        var json = Core.ImportExport.ExportService.ExportWorkspace(Store, workspace!.Id);
+        await Js.DownloadText(FileNames.For(workspace!.Name, "json"), json, "application/json");
+    }
+
+    private async Task Delete()
+    {
+        var boards = Store.BoardsIn(workspace!.Id).Count;
+        if (!await Ui.ConfirmAsync("Delete workspace?",
+                $"“{workspace.Name}” and its {boards} board{(boards == 1 ? "" : "s")} (with all lists and cards) will be deleted. You can undo this until you reload the page.",
+                "Delete workspace", requireText: workspace.Name)) return;
+        var name = workspace.Name;
+        Workspaces.Delete(workspace);
+        Nav.NavigateTo("projects");
+        App.ToastWithUndo($"Deleted “{name}”.");
+    }
+}
