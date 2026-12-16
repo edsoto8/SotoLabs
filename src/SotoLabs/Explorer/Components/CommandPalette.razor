@@ -160,14 +160,19 @@
     private void Move(int delta)
     {
         if (items.Count == 0) return;
-        var i = selected;
-        for (var n = 0; n < items.Count; n++)
+        // Land on the nearest enabled item in the direction of travel; at the end of the list fall
+        // back toward the start, and keep the current item if nothing enabled lies that way.
+        var step = delta > 0 ? 1 : -1;
+        var target = Math.Clamp(selected + delta, 0, items.Count - 1);
+        var i = target;
+        while (i >= 0 && i < items.Count && items[i].Disabled) i += step;
+        if (i < 0 || i >= items.Count)
         {
-            i = Math.Clamp(i + delta, 0, items.Count - 1);
-            if (!items[i].Disabled) break;
-            if (i == 0 || i == items.Count - 1) break;
+            i = target;
+            while (i != selected && i >= 0 && i < items.Count && items[i].Disabled) i -= step;
         }
 
+        if (i < 0 || i >= items.Count || items[i].Disabled) return;
         selected = i;
         scrollPending = true;
     }
