@@ -189,3 +189,51 @@ export async function destroy() {
     });
     return true;
 }
+
+// ---- localStorage (lightweight preferences) ------------------------------------------------
+
+export function prefGet(key) {
+    try {
+        return localStorage.getItem(key);
+    } catch {
+        return null;
+    }
+}
+
+export function prefSet(key, value) {
+    try {
+        localStorage.setItem(key, value);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+export function prefRemove(key) {
+    try {
+        localStorage.removeItem(key);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+/** Asks the browser to keep this origin's storage (bookmarks, handles, index) under storage pressure. */
+export async function persistStorage() {
+    try {
+        if (!navigator.storage?.persist) return null;
+        if (await navigator.storage.persisted()) return true;
+        return await navigator.storage.persist();
+    } catch {
+        return null;
+    }
+}
+
+export async function storageEstimate() {
+    try {
+        const e = await navigator.storage?.estimate?.();
+        return e ? { usage: e.usage ?? 0, quota: e.quota ?? 0 } : null;
+    } catch {
+        return null;
+    }
+}

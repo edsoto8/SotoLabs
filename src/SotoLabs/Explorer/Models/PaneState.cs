@@ -40,6 +40,7 @@ public sealed class PaneState
     private List<FileEntry> view = [];
     private readonly HashSet<string> selected = new(StringComparer.Ordinal);
     private readonly Dictionary<FileEntry, List<MatchRange>> highlights = new(ReferenceEqualityComparer.Instance);
+    private Dictionary<FileEntry, int>? indexMap;
 
     /// <summary>The items as displayed: filtered and sorted.</summary>
     public IReadOnlyList<FileEntry> View => view;
@@ -70,6 +71,21 @@ public sealed class PaneState
         }
     }
 
+    /// <summary>Position of an entry in <see cref="View"/> (virtualized rows need it), or -1.</summary>
+    public int IndexOf(FileEntry e)
+    {
+        if (indexMap is null)
+        {
+            indexMap = new Dictionary<FileEntry, int>(view.Count, ReferenceEqualityComparer.Instance);
+            for (var i = 0; i < view.Count; i++) indexMap[view[i]] = i;
+        }
+
+        return indexMap.TryGetValue(e, out var index) ? index : -1;
+    }
+
+    /// <summary>The view as a collection (for Virtualize).</summary>
+    public ICollection<FileEntry> ViewCollection => view;
+
     public IReadOnlyList<MatchRange>? HighlightsFor(FileEntry e) => highlights.TryGetValue(e, out var r) ? r : null;
 
     public void Touch() => Version++;
@@ -95,6 +111,7 @@ public sealed class PaneState
     {
         source = [];
         view = [];
+        indexMap = null;
         selected.Clear();
         highlights.Clear();
         Cursor = Anchor = -1;
@@ -122,6 +139,7 @@ public sealed class PaneState
 
         EntrySorter.Sort(list, Sort, locationOf);
         view = list;
+        indexMap = null;
 
         var index = -1;
         if (focusName is not null) index = view.FindIndex(e => e.Name == focusName);

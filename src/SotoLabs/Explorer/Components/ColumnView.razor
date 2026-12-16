@@ -1,0 +1,255 @@
+@* Finder-style column view: one column per folder level from the location's root to the current
+   folder, plus a preview column with the contents of the folder under the cursor. The current
+   folder's column is the pane's own (sorted, filtered, selectable) view; ancestor columns come
+   from the navigation cache. Left/Right move between levels through the page's commands. *@
+@inject ExplorerInterop Interop
+@inject NavigationService Navigation
+
+<div class="sx-columns @(Active ? "sx-active" : "")" @ref="strip" role="presentation">
+    @foreach (var column in ancestors)
+    {
+        var col = column;
+        <div class="sx-column sx-ancestor" role="presentation" aria-hidden="false">
+            <div class="sx-column-title">@col.Title</div>
+            <div class="sx-column-body" role="presentation">
+                @foreach (var e in col.Entries)
+                {
+                    var entry = e;
+                    <div class="sx-row @(entry.Name == col.SelectedName ? "sx-trail" : "")" role="presentation"
+                         @onclick="() => OnNavigate.InvokeAsync(new ColumnNavigate(Pane.Location.RootId, col.Path, entry.Name, entry.IsDirectory))">
+                        <span class="sx-cell sx-c-name">
+                            <Icon Name="@FileKinds.IconFor(entry.Kind)" Class="@($"sx-k-{entry.Kind.ToString().ToLowerInvariant()}")" />
+                            <span class="sx-name">@entry.Name</span>
+                            @if (entry.IsDirectory)
+                            {
+                                <Icon Name="chevron-right" Size="10" Class="sx-chev" />
+                            }
+                        </span>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+
+    <div class="sx-column sx-current" role="presentation">
+        <div class="sx-column-title">@CurrentTitle</div>
+        <div class="sx-list sx-column-body" role="listbox" aria-multiselectable="true" aria-label="@CurrentTitle"
+             aria-activedescendant="@ActiveDescendant" tabindex="0" data-focus-target @ref="current">
+            @if (Pane.View.Count == 0)
+            {
+                <div class="sx-empty">@EmptyText</div>
+            }
+            else
+            {
+                <Virtualize Items="Pane.ViewCollection" ItemSize="(float)RowHeight" OverscanCount="15" Context="e">
+                    @{
+                        var index = Pane.IndexOf(e);
+                        var selected = Pane.IsSelected(e) || (Pane.SelectedCount == 0 && index == Pane.Cursor);
+                    }
+                    <div id="sx-c@(PaneIndex)-@index" class="sx-row @(selected ? "sx-selected" : "") @(index == Pane.Cursor ? "sx-cursor" : "")"
+                         role="option" aria-selected="@(selected ? "true" : "false")"
+                         @onclick="args => OnRowClick.InvokeAsync(new FileView.RowClick(index, args.CtrlKey || args.MetaKey, args.ShiftKey, args.Detail))"
+                         @ondblclick="() => OnRowOpen.InvokeAsync(index)"
+                         @oncontextmenu="args => OnRowContextMenu.InvokeAsync(new FileView.RowContextMenu(index, args.ClientX, args.ClientY))"
+                         @oncontextmenu:preventDefault="true">
+                        <span class="sx-cell sx-c-name">
+                            <Icon Name="@FileKinds.IconFor(e.Kind)" Class="@($"sx-k-{e.Kind.ToString().ToLowerInvariant()}")" />
+                            <span class="sx-name"><HighlightedText Text="@e.Name" Ranges="Pane.HighlightsFor(e)" /></span>
+                            @if (e.IsDirectory)
+                            {
+                                <Icon Name="chevron-right" Size="10" Class="sx-chev" />
+                            }
+                        </span>
+                    </div>
+                </Virtualize>
+            }
+        </div>
+    </div>
+
+    @if (Pane.Current is { IsDirectory: true } folder)
+    {
+        <div class="sx-column sx-next" role="presentation">
+            <div class="sx-column-title">@folder.Name</div>
+            <div class="sx-column-body" role="presentation">
+                @if (next is null)
+                {
+                    <div class="sx-empty">Loading…</div>
+                }
+                else if (!next.Ok)
+                {
+                    <div class="sx-empty">Can't read this folder.</div>
+                }
+                else if (nextEntries.Count == 0)
+                {
+                    <div class="sx-empty">Empty folder</div>
+                }
+                else
+                {
+                    @foreach (var e in nextEntries.Take(500))
+                    {
+                        var entry = e;
+                        <div class="sx-row" role="presentation"
+                             @onclick="() => OnNavigate.InvokeAsync(new ColumnNavigate(folder.RootId, folder.Path, entry.Name, entry.IsDirectory))">
+                            <span class="sx-cell sx-c-name">
+                                <Icon Name="@FileKinds.IconFor(entry.Kind)" Class="@($"sx-k-{entry.Kind.ToString().ToLowerInvariant()}")" />
+                                <span class="sx-name">@entry.Name</span>
+                            </span>
+                        </div>
+                    }
+                    @if (nextEntries.Count > 500)
+                    {
+                        <div class="sx-empty">and @(nextEntries.Count - 500) more…</div>
+                    }
+                }
+            </div>
+        </div>
+    }
+    else if (Pane.Current is { } file)
+    {
+        <div class="sx-column sx-next sx-file-info" role="presentation">
+            <div class="sx-column-title">Info</div>
+            <div class="sx-column-body sx-info-body">
+                <Icon Name="@FileKinds.IconFor(file.Kind)" Size="40" Class="@($"sx-k-{file.Kind.ToString().ToLowerInvariant()}")" />
+                <div class="sx-info-name">@file.Name</div>
+                <dl>
+                    <dt>Type</dt><dd>@FileKinds.Describe(file)</dd>
+                    <dt>Size</dt><dd>@(Format.Size(file.Size) is { Length: > 0 } s ? s : "—")</dd>
+                    <dt>Modified</dt><dd>@(Format.Date(file.ModifiedMs) is { Length: > 0 } d ? d : "—")</dd>
+                </dl>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public PaneState Pane { get; set; } = default!;
+    [Parameter] public int PaneIndex { get; set; }
+    [Parameter] public bool Active { get; set; }
+    [Parameter, EditorRequired] public ExplorerSettings Settings { get; set; } = default!;
+    [Parameter] public string RootName { get; set; } = "";
+    [Parameter] public string EmptyText { get; set; } = "Empty folder";
+    [Parameter] public long RenderKey { get; set; }
+    [Parameter] public EventCallback<FileView.RowClick> OnRowClick { get; set; }
+    [Parameter] public EventCallback<int> OnRowOpen { get; set; }
+    [Parameter] public EventCallback<FileView.RowContextMenu> OnRowContextMenu { get; set; }
+    [Parameter] public EventCallback<ColumnNavigate> OnNavigate { get; set; }
+
+    public sealed record ColumnNavigate(string RootId, string FolderPath, string Name, bool IsDirectory);
+
+    private sealed record AncestorColumn(string Path, string Title, string? SelectedName, List<FileEntry> Entries);
+
+    private ElementReference strip;
+    private ElementReference current;
+    private List<AncestorColumn> ancestors = [];
+    private DirectoryListing? next;
+    private List<FileEntry> nextEntries = [];
+    private string? nextKey;
+    private string? ancestorsKey;
+    private long renderedKey = -1;
+    private bool scrollPending;
+
+    public double RowHeight => Settings.Density == Density.Compact ? 24 : 30;
+
+    private string CurrentTitle => Pane.Location.Path.Length == 0 ? RootName : EntryPath.Name(Pane.Location.Path);
+
+    private string? ActiveDescendant => Pane.Cursor >= 0 && Pane.Cursor < Pane.View.Count ? $"sx-c{PaneIndex}-{Pane.Cursor}" : null;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var key = Pane.Location.RootId + "\0" + Pane.Location.Path + "\0" + Settings.ShowHidden;
+        if (key != ancestorsKey)
+        {
+            ancestorsKey = key;
+            scrollPending = true;
+            await LoadAncestorsAsync();
+        }
+
+        var cursorFolder = Pane.Current is { IsDirectory: true } f ? f.RootId + "\0" + f.Path : null;
+        if (cursorFolder != nextKey)
+        {
+            nextKey = cursorFolder;
+            next = null;
+            nextEntries = [];
+            if (Pane.Current is { IsDirectory: true } folder) _ = LoadNextAsync(folder, cursorFolder!);
+        }
+    }
+
+    private async Task LoadAncestorsAsync()
+    {
+        var columns = new List<AncestorColumn>();
+        var root = Pane.Location.RootId;
+        var segments = EntryPath.Segments(Pane.Location.Path);
+        // Show at most the three levels above the current folder.
+        var first = Math.Max(0, segments.Length - 3);
+        for (var depth = first; depth < segments.Length; depth++)
+        {
+            var path = string.Join('/', segments.Take(depth));
+            var listing = await Navigation.GetListingAsync(root, path);
+            if (!listing.Ok) continue;
+            columns.Add(new AncestorColumn(path, depth == 0 ? RootName : segments[depth - 1], segments[depth], Sorted(listing.Entries)));
+        }
+
+        ancestors = columns;
+    }
+
+    private async Task LoadNextAsync(FileEntry folder, string key)
+    {
+        DirectoryListing listing;
+        try
+        {
+            listing = await Navigation.GetListingAsync(folder.RootId, folder.Path);
+        }
+        catch (Microsoft.JSInterop.JSException)
+        {
+            return;
+        }
+
+        if (nextKey != key) return;
+        next = listing;
+        nextEntries = listing.Ok ? Sorted(listing.Entries) : [];
+        renderedKey = -1;
+        StateHasChanged();
+    }
+
+    private List<FileEntry> Sorted(IEnumerable<FileEntry> entries)
+    {
+        var list = entries.Where(e => Settings.ShowHidden || !e.IsHidden).ToList();
+        EntrySorter.Sort(list, new SortSpec(SortColumn.Name, false, Settings.FoldersFirst));
+        return list;
+    }
+
+    protected override bool ShouldRender()
+    {
+        if (RenderKey == renderedKey) return false;
+        renderedKey = RenderKey;
+        return true;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (scrollPending && Interop.Ready)
+        {
+            scrollPending = false;
+            await Interop.ScrollToEndAsync(strip);
+        }
+    }
+
+    public async Task EnsureCursorVisibleAsync()
+    {
+        if (Pane.Cursor >= 0 && Interop.Ready) await Interop.EnsureRowVisibleAsync(current, Pane.Cursor, RowHeight, 0);
+    }
+
+    public async Task<int> PageRowsAsync() => await Interop.PageRowsAsync(current, RowHeight, 0);
+
+    public async Task FocusAsync()
+    {
+        if (Interop.Ready) await Interop.FocusElementAsync(current);
+    }
+
+    public async Task<double> GetScrollTopAsync() => Interop.Ready ? await Interop.GetScrollTopAsync(current) : 0;
+
+    public async Task SetScrollTopAsync(double value)
+    {
+        if (Interop.Ready) await Interop.SetScrollTopAsync(current, value);
+    }
+}

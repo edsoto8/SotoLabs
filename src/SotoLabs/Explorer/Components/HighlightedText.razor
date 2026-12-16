@@ -1,0 +1,32 @@
+@* Text with <mark> around matched ranges. Content is rendered as text, never as markup. *@
+@if (Ranges is not { Count: > 0 })
+{
+    @Text
+}
+else
+{
+    var pos = 0;
+    foreach (var r in Ranges)
+    {
+        var start = Math.Clamp(r.Start, pos, Text.Length);
+        var end = Math.Clamp(r.Start + r.Length, start, Text.Length);
+        if (start > pos)
+        {
+            @Text[pos..start]
+        }
+        if (end > start)
+        {
+            <mark>@Text[start..end]</mark>
+        }
+        pos = end;
+    }
+    if (pos < Text.Length)
+    {
+        @Text[pos..]
+    }
+}
+
+@code {
+    [Parameter] public string Text { get; set; } = "";
+    [Parameter] public IReadOnlyList<MatchRange>? Ranges { get; set; }
+}
