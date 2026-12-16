@@ -38,13 +38,29 @@ public static class PackedEntries
         var split = SplitNames(names);
         var values = Doubles(meta);
         var result = new List<FileEntry>(split.Length);
+        string? lastParent = null;
+        var lastParentValid = false;
         for (var i = 0; i < split.Length && i < kinds.Length; i++)
         {
             var path = split[i];
             var slash = path.LastIndexOf('/');
             var name = slash < 0 ? path : path[(slash + 1)..];
             if (!EntryPath.IsValidName(name)) continue;
-            var entry = new FileEntry(rootId, slash < 0 ? "" : path[..slash], name, kinds[i] == 'd');
+            var parent = slash < 0 ? "" : path[..slash];
+            if (parent.Length > 0)
+            {
+                // Every folder segment must be a valid name too, so no entry can pose as lying outside the root
+                // ("../x") or inside a folder the listing would hide. Entries of one folder arrive together.
+                if (parent != lastParent)
+                {
+                    lastParent = parent;
+                    lastParentValid = EntryPath.Segments(parent).All(EntryPath.IsValidName);
+                }
+
+                if (!lastParentValid) continue;
+            }
+
+            var entry = new FileEntry(rootId, parent, name, kinds[i] == 'd');
             if (!entry.IsDirectory && values.Length >= (i + 1) * 2) Apply(entry, values[i * 2], values[i * 2 + 1]);
             result.Add(entry);
         }

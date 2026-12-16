@@ -62,7 +62,7 @@ public sealed class BookmarkService(IKeyValueStore store)
     public async Task LoadAsync()
     {
         items = ExplorerJson.Deserialize<List<Bookmark>>(await store.GetAsync(Key)) ?? [];
-        items.RemoveAll(b => string.IsNullOrEmpty(b.Id) || (b.Type != BookmarkType.Search && string.IsNullOrEmpty(b.RootId)));
+        items.RemoveAll(b => b is null || string.IsNullOrEmpty(b.Id) || (b.Type != BookmarkType.Search && string.IsNullOrEmpty(b.RootId)));
         foreach (var b in items)
         {
             if (b.Type != BookmarkType.Search) b.Path = EntryPath.Normalize(b.Path) ?? "";
@@ -297,8 +297,8 @@ public sealed class HistoryService(IKeyValueStore store)
         item.At = Clock();
         if (list.Count > max)
         {
-            // Drop the least valuable: oldest of the rarely used.
-            var victim = list.OrderBy(i => i.Count > 2 ? 1 : 0).ThenBy(i => i.At).First();
+            // Drop the least valuable: oldest of the rarely used, but never the entry just recorded.
+            var victim = list.Where(i => i != item).OrderBy(i => i.Count > 2 ? 1 : 0).ThenBy(i => i.At).First();
             list.Remove(victim);
         }
 

@@ -80,7 +80,8 @@ public sealed class KeyboardShortcutService
             _ => key,
         };
         key = key.ToLowerInvariant();
-        var symbol = key.Length == 1 && !char.IsLetterOrDigit(key[0]);
+        // Same test as keys.js (/[a-z0-9]/): only ASCII letters and digits keep Shift, so "Ö" is "ö".
+        var symbol = key.Length == 1 && !char.IsAsciiLetterOrDigit(key[0]);
         if (shift && !symbol) parts.Add("shift");
         parts.Add(key);
         return Normalize(string.Join('+', parts));
@@ -160,7 +161,8 @@ public sealed class KeyboardShortcutService
                 "return" => "enter",
                 "pgup" => "pageup",
                 "pgdn" => "pagedown",
-                "cmd" or "meta" or "control" or "option" => null,
+                // A modifier on its own is not a key ("shift", "mod+", "ctrl").
+                "cmd" or "meta" or "command" or "mod" or "control" or "ctrl" or "option" or "opt" or "alt" or "shift" => null,
                 var k => k,
             };
             if (key is null) return null;
@@ -179,7 +181,7 @@ public sealed class KeyboardShortcutService
                 mods.Add(mod);
             }
 
-            if (key.Length == 1 && !char.IsLetterOrDigit(key[0])) mods.Remove("shift");
+            if (key.Length == 1 && !char.IsAsciiLetterOrDigit(key[0])) mods.Remove("shift");
             result.Add(string.Join('+', ModifierOrder.Where(mods.Contains).Append(key)));
         }
 
