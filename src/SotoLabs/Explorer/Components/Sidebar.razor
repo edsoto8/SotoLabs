@@ -31,7 +31,7 @@
                 {
                     <Icon Name="@n.Icon" Class="@(n.Kind == SidebarNodeKind.Bookmark || n.Kind == SidebarNodeKind.SavedSearch ? "sx-k-bookmark" : "")" />
                 }
-                <span class="sx-node-label">@n.Label</span>
+                <span class="sx-node-label">@Format.Visible(n.Label)</span>
                 @if (n.Warning)
                 {
                     <span class="sx-node-warn" title="@n.Title"><Icon Name="warning" Size="12" /></span>

@@ -19,7 +19,7 @@
                          @onclick="() => OnNavigate.InvokeAsync(new ColumnNavigate(Pane.Location.RootId, col.Path, entry.Name, entry.IsDirectory))">
                         <span class="sx-cell sx-c-name">
                             <Icon Name="@FileKinds.IconFor(entry.Kind)" Class="@($"sx-k-{entry.Kind.ToString().ToLowerInvariant()}")" />
-                            <span class="sx-name">@entry.Name</span>
+                            <span class="sx-name">@Format.Visible(entry.Name)</span>
                             @if (entry.IsDirectory)
                             {
                                 <Icon Name="chevron-right" Size="10" Class="sx-chev" />
@@ -92,7 +92,7 @@
                              @onclick="() => OnNavigate.InvokeAsync(new ColumnNavigate(folder.RootId, folder.Path, entry.Name, entry.IsDirectory))">
                             <span class="sx-cell sx-c-name">
                                 <Icon Name="@FileKinds.IconFor(entry.Kind)" Class="@($"sx-k-{entry.Kind.ToString().ToLowerInvariant()}")" />
-                                <span class="sx-name">@entry.Name</span>
+                                <span class="sx-name">@Format.Visible(entry.Name)</span>
                             </span>
                         </div>
                     }

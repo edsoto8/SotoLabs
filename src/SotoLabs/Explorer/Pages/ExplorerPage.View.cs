@@ -31,7 +31,7 @@ public partial class ExplorerPage
         var loc = pane.Location;
         if (loc.IsEmpty) return "Locations";
         if (loc.IsSearch) return loc.Title ?? $"“{loc.Query}”";
-        return loc.Path.Length == 0 ? RootName(loc.RootId) : EntryPath.Name(loc.Path);
+        return Format.Visible(loc.Path.Length == 0 ? RootName(loc.RootId) : EntryPath.Name(loc.Path));
     }
 
     private long RenderKeyFor(PaneState pane, bool active) =>

@@ -45,7 +45,7 @@
 
     protected override void OnParametersSet()
     {
-        if (highlighted < 0) highlighted = Next(-1, 1);
+        if (highlighted < 0 || highlighted >= Items.Count) highlighted = Next(-1, 1);
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)

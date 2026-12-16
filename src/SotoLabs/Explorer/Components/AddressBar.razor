@@ -23,7 +23,7 @@
                         <li id="sx-sug-@i" role="option" aria-selected="@(i == highlighted ? "true" : "false")"
                             class="@(i == highlighted ? "sx-highlighted" : "")"
                             @onmousedown="() => AcceptAsync(index, navigate: true)" @onmousedown:preventDefault="true">
-                            <Icon Name="@s.Icon" Size="14" /> <span>@s.Display</span>
+                            <Icon Name="@s.Icon" Size="14" /> <span>@Format.Visible(s.Display)</span>
                         </li>
                     }
                 </ul>
@@ -56,14 +56,14 @@
                 var segments = EntryPath.Segments(Location.Path);
                 <button type="button" class="sx-crumb @(segments.Length == 0 ? "sx-crumb-current" : "")" tabindex="-1"
                         aria-current="@(segments.Length == 0 ? "page" : null)"
-                        @onclick="() => OnNavigate.InvokeAsync(new AddressTarget(Location.RootId, string.Empty))" @onclick:stopPropagation="true">@RootName</button>
+                        @onclick="() => OnNavigate.InvokeAsync(new AddressTarget(Location.RootId, string.Empty))" @onclick:stopPropagation="true">@Format.Visible(RootName)</button>
                 @for (var i = 0; i < segments.Length; i++)
                 {
                     var path = string.Join('/', segments.Take(i + 1));
                     var last = i == segments.Length - 1;
                     <span class="sx-crumb-sep" aria-hidden="true">›</span>
                     <button type="button" class="sx-crumb @(last ? "sx-crumb-current" : "")" tabindex="-1" aria-current="@(last ? "page" : null)"
-                            @onclick="() => OnNavigate.InvokeAsync(new AddressTarget(Location.RootId, path))" @onclick:stopPropagation="true">@segments[i]</button>
+                            @onclick="() => OnNavigate.InvokeAsync(new AddressTarget(Location.RootId, path))" @onclick:stopPropagation="true">@Format.Visible(segments[i])</button>
                 }
             }
             <span class="sx-crumb-fill" title="Click or press @EditShortcut to type a path"></span>

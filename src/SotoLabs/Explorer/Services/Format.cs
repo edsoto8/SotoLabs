@@ -5,6 +5,24 @@ namespace SotoLabs.Explorer.Services;
 /// <summary>Display formatting shared by the list, status bar, preview and dialogs.</summary>
 public static class Format
 {
+    /// <summary>
+    /// Makes invisible text-direction controls visible (as U+FFFD) so a name like
+    /// "invoice\u202Etxt.exe" cannot display as "invoiceexe.txt". Length is preserved, so match
+    /// highlight ranges still line up. Display only: copying and opening use the real name.
+    /// </summary>
+    public static string Visible(string? text)
+    {
+        if (string.IsNullOrEmpty(text)) return text ?? "";
+        if (text.AsSpan().IndexOfAny(BidiControls) < 0) return text;
+        return string.Create(text.Length, text, static (span, source) =>
+        {
+            for (var i = 0; i < source.Length; i++) span[i] = BidiControls.Contains(source[i]) ? '\uFFFD' : source[i];
+        });
+    }
+
+    private static readonly System.Buffers.SearchValues<char> BidiControls =
+        System.Buffers.SearchValues.Create("\u061C\u200E\u200F\u202A\u202B\u202C\u202D\u202E\u2066\u2067\u2068\u2069");
+
     private static readonly string[] Units = ["bytes", "KB", "MB", "GB", "TB"];
 
     /// <summary>Binary units (1 KB = 1024 bytes), matching the size: search operator.</summary>

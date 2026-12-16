@@ -1,9 +1,9 @@
 @* Properties (F2): only metadata the browser really provides. Rename is deliberately absent. *@
 
-<SxDialog Title="@($"Properties — {Entry.Name}")" Icon="info" Width="520px" OnClose="OnClose">
+<SxDialog Title="@($"Properties — {Format.Visible(Entry.Name)}")" Icon="info" Width="520px" OnClose="OnClose">
     <dl class="sx-props">
         <dt>Name</dt>
-        <dd class="sx-selectable">@Entry.Name</dd>
+        <dd class="sx-selectable">@Format.Visible(Entry.Name)</dd>
         <dt>Kind</dt>
         <dd>@(IsLocation ? "Location (mounted folder)" : FileKinds.Describe(Entry))</dd>
         @if (!Entry.IsDirectory && Entry.Extension.Length > 0)
@@ -32,7 +32,9 @@
             <dt>Contains</dt>
             <dd>@listing.Entries.Count(e => e.IsDirectory).ToString("N0") folders, @listing.Entries.Count(e => !e.IsDirectory).ToString("N0") files (this level only)</dd>
             <dt>Size of files here</dt>
-            <dd>@Format.Size(listing.Entries.Where(e => !e.IsDirectory).Sum(e => e.Size ?? 0)) @(listing.MetadataComplete ? "" : "(still reading)")</dd>
+            var files = listing.Entries.Where(e => !e.IsDirectory).ToList();
+            var unknown = files.Count(e => e.Size is null);
+            <dd>@Format.Size(files.Sum(e => e.Size ?? 0)) @(!listing.MetadataComplete ? "(still reading)" : unknown > 0 ? $"(excludes {unknown:N0} file{(unknown == 1 ? "" : "s")} whose size could not be read)" : "")</dd>
         }
         @if (Mount is not null && (IsLocation || Entry.Path.Length == 0 || Entry.IsDirectory))
         {

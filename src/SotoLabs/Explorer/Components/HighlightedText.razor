@@ -1,28 +1,29 @@
 @* Text with <mark> around matched ranges. Content is rendered as text, never as markup. *@
+@{ var text = Format.Visible(Text); }
 @if (Ranges is not { Count: > 0 })
 {
-    @Text
+    @text
 }
 else
 {
     var pos = 0;
     foreach (var r in Ranges)
     {
-        var start = Math.Clamp(r.Start, pos, Text.Length);
-        var end = Math.Clamp(r.Start + r.Length, start, Text.Length);
+        var start = Math.Clamp(r.Start, pos, text.Length);
+        var end = Math.Clamp(r.Start + r.Length, start, text.Length);
         if (start > pos)
         {
-            @Text[pos..start]
+            @text[pos..start]
         }
         if (end > start)
         {
-            <mark>@Text[start..end]</mark>
+            <mark>@text[start..end]</mark>
         }
         pos = end;
     }
-    if (pos < Text.Length)
+    if (pos < text.Length)
     {
-        @Text[pos..]
+        @text[pos..]
     }
 }
 

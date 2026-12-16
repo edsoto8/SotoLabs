@@ -234,7 +234,8 @@ public class FileViewTests : ExplorerComponentTestContext
     {
         var cut = RenderView(Pane([Named(name, 5)]), p => p.Add(x => x.ShowLocation, true));
         var row = cut.Find(".sx-row");
-        Assert.Equal(name, row.QuerySelector(".sx-name")!.TextContent);
+        // Text-direction controls are shown as U+FFFD so they cannot reorder what the user sees.
+        Assert.Equal(Format.Visible(name), row.QuerySelector(".sx-name")!.TextContent);
         Assert.Empty(cut.FindAll("img"));
         Assert.Empty(cut.FindAll("script"));
         Assert.Empty(cut.FindAll(".sx-row b"));
@@ -253,6 +254,20 @@ public class FileViewTests : ExplorerComponentTestContext
         Assert.Equal("exe", entry.Extension);
         Assert.Equal(FileKinds.Describe(entry), Cell(row, "type"));
         Assert.NotEqual("Text document", Cell(row, "type"));
+        // The override character itself is made visible, so the name reads "invoice\uFFFDtxt.exe".
+        var shown = row.QuerySelector(".sx-name")!.TextContent;
+        Assert.DoesNotContain('\u202E', shown);
+        Assert.Equal("invoice\uFFFDtxt.exe", shown);
+    }
+
+    [Theory]
+    [InlineData("plain.txt", "plain.txt")]
+    [InlineData("a\u202Eb\u2066c\u200Fd", "a\uFFFDb\uFFFDc\uFFFDd")]
+    [InlineData("", "")]
+    public void Visible_replaces_bidi_controls_and_keeps_length(string input, string expected)
+    {
+        Assert.Equal(expected, Format.Visible(input));
+        Assert.Equal(input.Length, Format.Visible(input).Length);
     }
 
     [Fact]
