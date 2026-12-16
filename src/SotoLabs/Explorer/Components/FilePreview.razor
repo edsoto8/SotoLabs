@@ -1,0 +1,676 @@
+@* Safe, read-only preview of one file. Used by the preview pane and by Quick Look.
+   Text is rendered by js/explorer/preview.js with textContent only; images, PDFs and media use
+   blob: URLs whose MIME types come from an allow-list in fs.js. Nothing is executed. *@
+@implements IAsyncDisposable
+@inject PreviewService Previews
+@inject IJSRuntime JS
+
+<div class="fp @(Large ? "fp-large" : "")" @ref="root" tabindex="-1">
+    @if (Entry is null)
+    {
+        <div class="fp-empty">Nothing selected.</div>
+    }
+    else
+    {
+        <header class="fp-header">
+            <Icon Name="@FileKinds.IconFor(Entry.Kind)" Size="@(Large ? 20 : 16)" Class="fp-header-icon" />
+            <div class="fp-header-text">
+                <div class="fp-name" title="@Entry.Name">@Entry.Name</div>
+                <div class="fp-meta">
+                    <span>@FileKinds.Describe(Entry)</span>
+                    @if (!Entry.IsDirectory && DisplaySize is { } size)
+                    {
+                        <span title="@($"{size:N0} bytes")">@PreviewFormat.Size(size)</span>
+                    }
+                    @if (DisplayModified is { } modified)
+                    {
+                        <span title="Last modified">@PreviewFormat.Date(modified)</span>
+                    }
+                </div>
+                <div class="fp-location" title="@LocationText">@LocationText</div>
+            </div>
+            @if (!Entry.IsDirectory && OnShowProperties.HasDelegate)
+            {
+                <button type="button" class="fp-btn fp-icon-btn" title="Properties (F2)" aria-label="Properties"
+                        @onclick="() => OnShowProperties.InvokeAsync(Entry)">
+                    <Icon Name="info" />
+                </button>
+            }
+        </header>
+
+        @if (Entry.IsDirectory)
+        {
+            <div class="fp-message">
+                <Icon Name="folder" Size="32" />
+                <p>Folder</p>
+                <p class="fp-hint">Press Enter to open it.</p>
+            </div>
+        }
+        else if (loading && content is null)
+        {
+            <div class="fp-message" role="status">Loading preview…</div>
+        }
+        else if (content is null)
+        {
+            <div class="fp-message"></div>
+        }
+        else if (!content.Ok)
+        {
+            <div class="fp-message fp-error" role="alert">
+                <Icon Name="warning" Size="24" />
+                <p>@content.ErrorText</p>
+            </div>
+        }
+        else if (content.IsUnsupported)
+        {
+            <div class="fp-message" data-preview-kind="none">
+                <Icon Name="@FileKinds.IconFor(Entry.Kind)" Size="32" />
+                <p>Preview isn't available for this file type.</p>
+                @if (content.Binary)
+                {
+                    <p class="fp-hint">The file contains binary data.</p>
+                }
+                @DownloadButton
+            </div>
+        }
+        else
+        {
+            @switch (content.Kind)
+            {
+                case PreviewKind.Text:
+                    <div class="fp-toolbar" role="toolbar" aria-label="Text preview">
+                        <button type="button" class="fp-btn @(findOpen ? "fp-on" : "")" title="Find in preview" @onclick="ToggleFindAsync">Find</button>
+                        <button type="button" class="fp-btn @(wrap ? "fp-on" : "")" aria-pressed="@(wrap ? "true" : "false")" title="Word wrap" @onclick="ToggleWrapAsync">Wrap</button>
+                        <button type="button" class="fp-btn @(lineNumbers ? "fp-on" : "")" aria-pressed="@(lineNumbers ? "true" : "false")" title="Line numbers" @onclick="ToggleLineNumbersAsync">Lines</button>
+                        <button type="button" class="fp-btn @(highlight ? "fp-on" : "")" aria-pressed="@(highlight ? "true" : "false")" title="Syntax highlighting" @onclick="ToggleHighlightAsync">Color</button>
+                        <span class="fp-sep"></span>
+                        <button type="button" class="fp-btn" title="Smaller text" aria-label="Smaller text" @onclick="() => ZoomAsync(-1)">A−</button>
+                        <button type="button" class="fp-btn" title="Larger text" aria-label="Larger text" @onclick="() => ZoomAsync(1)">A+</button>
+                        <span class="fp-sep"></span>
+                        <button type="button" class="fp-btn" title="Copy all text" @onclick="CopyTextAsync">Copy</button>
+                        @if (OnOpenInNotepad.HasDelegate)
+                        {
+                            <button type="button" class="fp-btn" title="Open a copy in Notepad (changes never write back to this file)"
+                                    @onclick="() => OnOpenInNotepad.InvokeAsync(Entry)">Notepad</button>
+                        }
+                        @DownloadButton
+                        @if (notice is not null)
+                        {
+                            <span class="fp-notice" role="status">@notice</span>
+                        }
+                    </div>
+                    @if (findOpen)
+                    {
+                        <div class="fp-find" role="search">
+                            <input @ref="findInput" type="search" class="fp-find-input" placeholder="Find in preview" aria-label="Find in preview"
+                                   data-preview-find value="@findText" @oninput="OnFindInputAsync" @onkeydown="OnFindKeyDownAsync" />
+                            <label class="fp-check"><input type="checkbox" checked="@findMatchCase" @onchange="OnMatchCaseChangedAsync" /> Aa</label>
+                            <span class="fp-find-status" aria-live="polite">@FindStatus</span>
+                            <button type="button" class="fp-btn" title="Previous match (Shift+Enter)" aria-label="Previous match" @onclick="() => StepFindAsync(-1)">↑</button>
+                            <button type="button" class="fp-btn" title="Next match (Enter)" aria-label="Next match" @onclick="() => StepFindAsync(1)">↓</button>
+                            <button type="button" class="fp-btn fp-icon-btn" title="Close find (Escape)" aria-label="Close find" @onclick="CloseFindAsync"><Icon Name="close" Size="12" /></button>
+                        </div>
+                    }
+                    <div class="fp-text" @ref="textHost" tabindex="0" data-preview-text role="document" aria-label="@($"Contents of {Entry.Name}")"></div>
+                    <footer class="fp-footer">
+                        <span>@content.Encoding</span>
+                        <span>@content.LineCount.ToString("N0") @(content.LineCount == 1 ? "line" : "lines")</span>
+                        @if (content.Truncated)
+                        {
+                            <span class="fp-warn">Showing first @PreviewFormat.Size(content.BytesShown) of @PreviewFormat.Size(content.Size)</span>
+                        }
+                        @if (shownLines > 0 && shownLines < totalLines)
+                        {
+                            <span class="fp-warn">Showing first @shownLines.ToString("N0") lines</span>
+                        }
+                    </footer>
+                    break;
+
+                case PreviewKind.Csv:
+                    var table = content.Csv!;
+                    <div class="fp-toolbar" role="toolbar" aria-label="CSV preview">
+                        <span class="fp-label">@table.DelimiterName-separated · @table.ColumnCount.ToString("N0") columns</span>
+                        <span class="fp-sep"></span>
+                        <button type="button" class="fp-btn" title="Copy all text" @onclick="CopyTextAsync">Copy</button>
+                        @if (OnOpenInNotepad.HasDelegate)
+                        {
+                            <button type="button" class="fp-btn" title="Open a copy in Notepad (changes never write back to this file)"
+                                    @onclick="() => OnOpenInNotepad.InvokeAsync(Entry)">Notepad</button>
+                        }
+                        @DownloadButton
+                        @if (notice is not null)
+                        {
+                            <span class="fp-notice" role="status">@notice</span>
+                        }
+                    </div>
+                    <div class="fp-csv" tabindex="0" data-preview-csv>
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th class="fp-rownum" scope="col">#</th>
+                                    @foreach (var h in table.Headers)
+                                    {
+                                        <th scope="col" title="@h">@h</th>
+                                    }
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @for (var r = 0; r < table.Rows.Count; r++)
+                                {
+                                    var row = table.Rows[r];
+                                    <tr>
+                                        <td class="fp-rownum">@(r + 1)</td>
+                                        @for (var c = 0; c < table.ColumnCount; c++)
+                                        {
+                                            var cell = c < row.Count ? row[c] : "";
+                                            <td title="@(cell.Length > 40 ? cell : null)">@cell</td>
+                                        }
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    <footer class="fp-footer">
+                        <span>@table.RowCount.ToString("N0") @(table.RowCount == 1 ? "row" : "rows") shown</span>
+                        @if (table.Truncated || content.Truncated)
+                        {
+                            <span class="fp-warn">Preview shows the first rows only</span>
+                        }
+                    </footer>
+                    break;
+
+                case PreviewKind.Image:
+                    <div class="fp-toolbar" role="toolbar" aria-label="Image preview">
+                        <button type="button" class="fp-btn @(imageZoom is null ? "fp-on" : "")" title="Fit to window (0)" @onclick="() => ZoomAsync(0)">Fit</button>
+                        <button type="button" class="fp-btn @(imageZoom == 100 ? "fp-on" : "")" title="Actual size" @onclick="SetActualSize">100%</button>
+                        <button type="button" class="fp-btn" title="Zoom out (−)" aria-label="Zoom out" @onclick="() => ZoomAsync(-1)">−</button>
+                        <button type="button" class="fp-btn" title="Zoom in (+)" aria-label="Zoom in" @onclick="() => ZoomAsync(1)">+</button>
+                        <span class="fp-label">@(imageZoom is { } z ? $"{z}%" : "Fit")</span>
+                        @if (imageWidth > 0)
+                        {
+                            <span class="fp-label" data-image-size>@imageWidth × @imageHeight px</span>
+                        }
+                        <span class="fp-sep"></span>
+                        @DownloadButton
+                    </div>
+                    <div class="fp-image @(imageZoom is null ? "fp-fit" : "")" tabindex="0" data-preview-image>
+                        <img @ref="image" src="@content.Url" alt="@Entry.Name" @onload="OnImageLoadedAsync" @onerror="OnImageError"
+                             style="@ImageStyle" draggable="false" />
+                    </div>
+                    @if (imageFailed)
+                    {
+                        <div class="fp-message fp-error">This browser couldn't decode the image.</div>
+                    }
+                    break;
+
+                case PreviewKind.Pdf:
+                    @if (PdfSupported)
+                    {
+                        @* No sandbox attribute: Chromium refuses to load its built-in PDF viewer inside a
+                           sandboxed frame. The frame shows a blob: URL typed application/pdf by fs.js,
+                           rendered by the browser's PDF viewer, which runs isolated from this page. *@
+                        <iframe class="fp-pdf" src="@content.Url" title="@($"PDF preview of {Entry.Name}")"></iframe>
+                    }
+                    else
+                    {
+                        <div class="fp-message" data-preview-kind="pdf-unsupported">
+                            <Icon Name="pdf" Size="32" />
+                            <p>This browser can't show PDFs inside the page.</p>
+                            @DownloadButton
+                        </div>
+                    }
+                    break;
+
+                case PreviewKind.Audio:
+                    <div class="fp-media">
+                        <audio controls preload="metadata" src="@content.Url">Audio playback isn't supported here.</audio>
+                    </div>
+                    break;
+
+                case PreviewKind.Video:
+                    <div class="fp-media">
+                        <video controls preload="metadata" src="@content.Url">Video playback isn't supported here.</video>
+                    </div>
+                    break;
+            }
+        }
+    }
+</div>
+
+@code {
+    [Parameter] public FileEntry? Entry { get; set; }
+    [Parameter] public ExplorerSettings Settings { get; set; } = new();
+    [Parameter] public string RootName { get; set; } = "";
+    [Parameter] public bool Large { get; set; }
+    [Parameter] public bool PdfSupported { get; set; } = true;
+    [Parameter] public EventCallback<FileEntry> OnOpenInNotepad { get; set; }
+    [Parameter] public EventCallback<FileEntry> OnDownload { get; set; }
+    [Parameter] public EventCallback<FileEntry> OnShowProperties { get; set; }
+
+    private static readonly int[] ZoomSteps = [10, 25, 33, 50, 67, 75, 90, 100, 125, 150, 200, 300, 400, 600, 800];
+
+    private readonly string owner = "preview-" + Guid.NewGuid().ToString("N")[..10];
+    private ElementReference root;
+    private ElementReference textHost;
+    private ElementReference findInput;
+    private ElementReference image;
+    private IJSObjectReference? module;
+    private CancellationTokenSource? loadCts;
+    private string? loadedKey;
+    private PreviewContent? content;
+    private bool loading;
+    private bool disposed;
+
+    // Text view
+    private bool renderPending;
+    private bool textRendered;
+    private bool wrap;
+    private bool lineNumbers = true;
+    private bool highlight = true;
+    private int fontSize = 13;
+    private int totalLines;
+    private int shownLines;
+    private bool findOpen;
+    private bool focusFindPending;
+    private string findText = "";
+    private bool findMatchCase;
+    private int findCount;
+    private int findIndex = -1;
+    private bool findCapped;
+    private string? notice;
+    private CancellationTokenSource? noticeCts;
+
+    // Image view
+    private int? imageZoom;
+    private int imageWidth;
+    private int imageHeight;
+    private bool imageFailed;
+
+    private long? DisplaySize => content is { Ok: true, Size: > 0 } c ? c.Size : Entry?.Size;
+
+    private long? DisplayModified => content is { Ok: true, ModifiedMs: > 0 } c ? c.ModifiedMs : Entry?.ModifiedMs;
+
+    private string LocationText => Entry is null ? "" : EntryPath.Display(RootName, Entry.ParentPath);
+
+    private string FindStatus => findText.Length == 0 ? "" : findCount == 0 ? "No matches" : $"{findIndex + 1} of {findCount:N0}{(findCapped ? "+" : "")}";
+
+    private string? ImageStyle => imageZoom is { } z && imageWidth > 0 ? $"width:{imageWidth * z / 100}px;height:{imageHeight * z / 100}px" : null;
+
+    private RenderFragment DownloadButton => __builder =>
+    {
+        @if (OnDownload.HasDelegate && Entry is not null)
+        {
+            <button type="button" class="fp-btn" title="Download a copy (the original is not changed)" @onclick="() => OnDownload.InvokeAsync(Entry)">
+                <Icon Name="download" Size="12" /> Download
+            </button>
+        }
+    };
+
+    private static string KeyOf(FileEntry? e) => e is null ? "" : $"{e.RootId}\0{e.Path}\0{e.ModifiedMs}\0{e.IsDirectory}";
+
+    protected override void OnInitialized()
+    {
+        wrap = Settings.PreviewWrap;
+        highlight = Settings.PreviewHighlight;
+        fontSize = Settings.PreviewFontSize;
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var key = KeyOf(Entry);
+        if (key == loadedKey) return;
+        loadedKey = key;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        loadCts?.Cancel();
+        loadCts?.Dispose();
+        loadCts = null;
+        await DisposeTextAsync();
+        content = null;
+        textRendered = false;
+        renderPending = false;
+        findCount = 0;
+        findIndex = -1;
+        imageZoom = null;
+        imageWidth = imageHeight = 0;
+        imageFailed = false;
+        notice = null;
+        await ReleaseUrlsAsync();
+
+        var entry = Entry;
+        if (entry is null || entry.IsDirectory)
+        {
+            loading = false;
+            return;
+        }
+
+        var cts = new CancellationTokenSource();
+        loadCts = cts;
+        loading = true;
+        PreviewContent result;
+        try
+        {
+            result = await Previews.LoadAsync(entry, PreviewOptions.From(Settings), owner, cts.Token);
+        }
+        catch (JSException ex)
+        {
+            result = PreviewContent.Failed(PreviewService.KindFor(entry), FsErrorKind.Other, ex.Message);
+        }
+        catch (JSDisconnectedException)
+        {
+            return;
+        }
+
+        if (cts.IsCancellationRequested || disposed || !ReferenceEquals(entry, Entry) && KeyOf(entry) != KeyOf(Entry)) return;
+        loading = false;
+        content = result;
+        renderPending = result is { Ok: true, Kind: PreviewKind.Text, Binary: false };
+        StateHasChanged();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (disposed) return;
+        if (renderPending && content?.Text is { } text)
+        {
+            renderPending = false;
+            var m = await ModuleAsync();
+            if (m is null) return;
+            try
+            {
+                var info = await m.InvokeAsync<RenderInfo?>("renderText", textHost, text, TextOptions());
+                totalLines = info?.Lines ?? 0;
+                shownLines = info?.Shown ?? 0;
+                textRendered = true;
+                if (findOpen && findText.Length > 0) await RunFindAsync();
+                StateHasChanged();
+            }
+            catch (JSException)
+            {
+            }
+        }
+
+        if (focusFindPending && findOpen)
+        {
+            focusFindPending = false;
+            try
+            {
+                await findInput.FocusAsync();
+            }
+            catch (InvalidOperationException)
+            {
+            }
+        }
+    }
+
+    private object TextOptions() => new
+    {
+        lineNumbers,
+        wrap,
+        highlight,
+        language = highlight ? content?.Language ?? "" : "",
+        fontSize,
+        maxLines = 200_000,
+    };
+
+    private async Task<IJSObjectReference?> ModuleAsync()
+    {
+        if (module is not null) return module;
+        try
+        {
+            module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/explorer/preview.js");
+        }
+        catch (JSException)
+        {
+            module = null;
+        }
+
+        return module;
+    }
+
+    // ---- public API (called by the page's keyboard commands) -------------------------------
+
+    public async Task OpenFindAsync()
+    {
+        if (content is not { Ok: true, Kind: PreviewKind.Text } || content.Binary) return;
+        findOpen = true;
+        focusFindPending = true;
+        StateHasChanged();
+        await Task.CompletedTask;
+    }
+
+    public async Task FocusAsync()
+    {
+        try
+        {
+            if (textRendered && content?.Kind == PreviewKind.Text) await textHost.FocusAsync();
+            else await root.FocusAsync();
+        }
+        catch (InvalidOperationException)
+        {
+        }
+        catch (JSException)
+        {
+        }
+    }
+
+    public async Task CopyTextAsync()
+    {
+        if (content?.Text is not { } text) return;
+        var m = await ModuleAsync();
+        var ok = m is not null && await m.InvokeAsync<bool>("copyText", text);
+        await ShowNoticeAsync(ok ? "Copied" : "Copy failed");
+    }
+
+    /// <summary>Text: font size ±1 (0 = default). Image: zoom step ±1 (0 = fit).</summary>
+    public async Task ZoomAsync(int delta)
+    {
+        if (content?.Kind == PreviewKind.Image)
+        {
+            if (delta == 0)
+            {
+                imageZoom = null;
+            }
+            else
+            {
+                var current = imageZoom ?? 100;
+                imageZoom = delta > 0
+                    ? ZoomSteps.FirstOrDefault(s => s > current, ZoomSteps[^1])
+                    : ZoomSteps.LastOrDefault(s => s < current, ZoomSteps[0]);
+            }
+
+            StateHasChanged();
+            return;
+        }
+
+        if (content?.Kind == PreviewKind.Text)
+        {
+            fontSize = delta == 0 ? Settings.PreviewFontSize : Math.Clamp(fontSize + delta, 9, 28);
+            await ApplyOptionsAsync();
+        }
+    }
+
+    // ---- text toolbar ---------------------------------------------------------------------
+
+    private async Task ApplyOptionsAsync()
+    {
+        if (!textRendered) return;
+        var m = await ModuleAsync();
+        if (m is not null) await m.InvokeVoidAsync("setOptions", textHost, TextOptions());
+        StateHasChanged();
+    }
+
+    private Task ToggleWrapAsync()
+    {
+        wrap = !wrap;
+        return ApplyOptionsAsync();
+    }
+
+    private Task ToggleLineNumbersAsync()
+    {
+        lineNumbers = !lineNumbers;
+        return ApplyOptionsAsync();
+    }
+
+    private Task ToggleHighlightAsync()
+    {
+        highlight = !highlight;
+        // Highlighting changes the DOM, so the text is rendered again.
+        renderPending = content?.Text is not null;
+        StateHasChanged();
+        return Task.CompletedTask;
+    }
+
+    private async Task ToggleFindAsync()
+    {
+        if (findOpen) await CloseFindAsync();
+        else await OpenFindAsync();
+    }
+
+    private async Task OnFindInputAsync(ChangeEventArgs e)
+    {
+        findText = e.Value?.ToString() ?? "";
+        await RunFindAsync();
+    }
+
+    private async Task OnMatchCaseChangedAsync(ChangeEventArgs e)
+    {
+        findMatchCase = e.Value is true;
+        await RunFindAsync();
+    }
+
+    private async Task RunFindAsync()
+    {
+        var m = await ModuleAsync();
+        if (m is null || !textRendered) return;
+        var result = await m.InvokeAsync<FindResult?>("find", textHost, findText, new { matchCase = findMatchCase });
+        findCount = result?.Count ?? 0;
+        findIndex = result?.Index ?? -1;
+        findCapped = result?.Capped ?? false;
+    }
+
+    private async Task StepFindAsync(int delta)
+    {
+        var m = await ModuleAsync();
+        if (m is null || findCount == 0) return;
+        var result = await m.InvokeAsync<FindResult?>(delta > 0 ? "findNext" : "findPrev", textHost);
+        findCount = result?.Count ?? 0;
+        findIndex = result?.Index ?? -1;
+    }
+
+    private async Task OnFindKeyDownAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await StepFindAsync(e.ShiftKey ? -1 : 1);
+        else if (e.Key == "Escape") await CloseFindAsync();
+    }
+
+    private async Task CloseFindAsync()
+    {
+        findOpen = false;
+        findText = "";
+        findCount = 0;
+        findIndex = -1;
+        var m = await ModuleAsync();
+        if (m is not null && textRendered) await m.InvokeVoidAsync("clearFind", textHost);
+        StateHasChanged();
+        await FocusAsync();
+    }
+
+    private async Task ShowNoticeAsync(string text)
+    {
+        noticeCts?.Cancel();
+        var cts = noticeCts = new CancellationTokenSource();
+        notice = text;
+        StateHasChanged();
+        try
+        {
+            await Task.Delay(2000, cts.Token);
+            notice = null;
+            StateHasChanged();
+        }
+        catch (TaskCanceledException)
+        {
+        }
+    }
+
+    // ---- image ----------------------------------------------------------------------------
+
+    private async Task OnImageLoadedAsync()
+    {
+        var m = await ModuleAsync();
+        if (m is null) return;
+        var info = await m.InvokeAsync<ImageSize?>("imageInfo", image);
+        imageWidth = info?.Width ?? 0;
+        imageHeight = info?.Height ?? 0;
+        imageFailed = false;
+    }
+
+    private void OnImageError() => imageFailed = true;
+
+    private void SetActualSize() => imageZoom = 100;
+
+    // ---- cleanup --------------------------------------------------------------------------
+
+    private async Task ReleaseUrlsAsync()
+    {
+        try
+        {
+            await Previews.ReleaseAsync(owner);
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        catch (JSException)
+        {
+        }
+        catch (InvalidOperationException)
+        {
+        }
+    }
+
+    private async Task DisposeTextAsync()
+    {
+        if (!textRendered || module is null) return;
+        textRendered = false;
+        try
+        {
+            await module.InvokeVoidAsync("dispose", textHost);
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        catch (JSException)
+        {
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (disposed) return;
+        disposed = true;
+        loadCts?.Cancel();
+        loadCts?.Dispose();
+        noticeCts?.Cancel();
+        await DisposeTextAsync();
+        await ReleaseUrlsAsync();
+        if (module is not null)
+        {
+            try
+            {
+                await module.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+        }
+    }
+
+    private sealed record RenderInfo(int Lines, int Shown);
+
+    private sealed record FindResult(int Count, int Index, bool Capped);
+
+    private sealed record ImageSize(int Width, int Height);
+}

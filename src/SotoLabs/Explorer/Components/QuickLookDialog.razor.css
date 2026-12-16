@@ -1,0 +1,85 @@
+.ql-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 900;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, 0.45);
+}
+
+.ql-dialog {
+    display: flex;
+    flex-direction: column;
+    width: min(1100px, 92vw);
+    height: min(820px, 88vh);
+    border: 1px solid var(--sx-border-strong);
+    border-radius: 6px;
+    background: var(--sx-surface);
+    color: var(--sx-text);
+    box-shadow: var(--sx-shadow);
+    overflow: hidden;
+    outline: none;
+}
+
+.ql-dialog:focus-visible {
+    box-shadow: var(--sx-shadow), 0 0 0 2px var(--sx-focus);
+}
+
+.ql-bar {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 6px 3px 10px;
+    border-bottom: 1px solid var(--sx-border);
+    background: var(--sx-surface-2);
+    flex: none;
+    font-size: 0.92em;
+}
+
+.ql-title {
+    font-weight: 600;
+}
+
+.ql-position {
+    color: var(--sx-text-2);
+    padding-left: 8px;
+}
+
+.ql-spacer {
+    flex: 1;
+}
+
+.ql-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 24px;
+    border: 1px solid transparent;
+    border-radius: 3px;
+    background: transparent;
+    color: var(--sx-text);
+    cursor: pointer;
+}
+
+.ql-btn:hover:not(:disabled) {
+    background: var(--sx-hover);
+}
+
+.ql-btn:disabled {
+    color: var(--sx-text-3);
+    cursor: default;
+}
+
+.ql-btn:focus-visible {
+    outline: 2px solid var(--sx-focus);
+    outline-offset: -1px;
+}
+
+.ql-body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}

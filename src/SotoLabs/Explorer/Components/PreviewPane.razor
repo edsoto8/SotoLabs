@@ -1,0 +1,72 @@
+@* The optional side panel (Shift+Space): previews the focused file, or summarizes a selection. *@
+
+<aside class="pp" data-region="preview" tabindex="-1" aria-label="Preview" @ref="pane">
+    @if (SelectionCount > 1)
+    {
+        <div class="pp-summary" data-preview-multi>
+            <Icon Name="copy" Size="28" />
+            <p class="pp-count">@SelectionCount.ToString("N0") items selected</p>
+            @if (SelectionTotalBytes is { } bytes)
+            {
+                <p class="pp-hint">@PreviewFormat.Size(bytes) in selected files</p>
+            }
+        </div>
+    }
+    else if (Entry is null)
+    {
+        <div class="pp-summary" data-preview-empty>
+            <Icon Name="preview" Size="28" />
+            <p>Select a file to preview</p>
+            <p class="pp-hint">Space opens Quick Look · Shift+Space hides this pane</p>
+        </div>
+    }
+    else
+    {
+        <FilePreview @ref="preview" Entry="Entry" Settings="Settings" RootName="@RootName" PdfSupported="PdfSupported"
+                     OnOpenInNotepad="OnOpenInNotepad" OnDownload="OnDownload" OnShowProperties="OnShowProperties" />
+    }
+</aside>
+
+@code {
+    [Parameter] public FileEntry? Entry { get; set; }
+    [Parameter] public int SelectionCount { get; set; }
+
+    /// <summary>Total size of the selected files, when all sizes are known.</summary>
+    [Parameter] public long? SelectionTotalBytes { get; set; }
+
+    [Parameter] public ExplorerSettings Settings { get; set; } = new();
+    [Parameter] public string RootName { get; set; } = "";
+    [Parameter] public bool PdfSupported { get; set; } = true;
+    [Parameter] public EventCallback<FileEntry> OnOpenInNotepad { get; set; }
+    [Parameter] public EventCallback<FileEntry> OnDownload { get; set; }
+    [Parameter] public EventCallback<FileEntry> OnShowProperties { get; set; }
+
+    private ElementReference pane;
+    private FilePreview? preview;
+
+    public async Task FocusAsync()
+    {
+        if (preview is not null && SelectionCount <= 1 && Entry is not null)
+        {
+            await preview.FocusAsync();
+            return;
+        }
+
+        try
+        {
+            await pane.FocusAsync();
+        }
+        catch (InvalidOperationException)
+        {
+        }
+        catch (JSException)
+        {
+        }
+    }
+
+    public Task OpenFindAsync() => preview?.OpenFindAsync() ?? Task.CompletedTask;
+
+    public Task ZoomAsync(int delta) => preview?.ZoomAsync(delta) ?? Task.CompletedTask;
+
+    public Task CopyTextAsync() => preview?.CopyTextAsync() ?? Task.CompletedTask;
+}
