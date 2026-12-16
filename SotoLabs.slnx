@@ -1,5 +1,10 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/SotoLabs/SotoLabs.csproj" />
+    <Project Path="src/SotoLabs.Projects/SotoLabs.Projects.csproj" />
+    <Project Path="src/SotoLabs.Projects.Core/SotoLabs.Projects.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SotoLabs.Projects.Tests/SotoLabs.Projects.Tests.csproj" />
   </Folder>
 </Solution>

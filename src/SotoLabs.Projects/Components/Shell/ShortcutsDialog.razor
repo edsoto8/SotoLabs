@@ -1,0 +1,55 @@
+@inherits ProjectsComponent
+
+<Modal Title="Keyboard shortcuts" OnClose="Close" Class="pm-modal-wide">
+    <div class="pm-card-grid" style="grid-template-columns: repeat(auto-fill, minmax(300px, 1fr))">
+        <section class="pm-panel">
+            <h3>Anywhere</h3>
+            <table class="pm-table pm-shortcut-table">
+                <tbody>
+                    <tr><td><kbd>/</kbd></td><td>Search everything</td></tr>
+                    <tr><td><kbd>?</kbd></td><td>Show this list</td></tr>
+                    <tr><td><kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>Z</kbd></td><td>Undo the last change</td></tr>
+                    <tr><td><kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd></td><td>Redo (also <kbd>Ctrl</kbd> + <kbd>Y</kbd>)</td></tr>
+                    <tr><td><kbd>Esc</kbd></td><td>Close the dialog or panel; cancel a drag</td></tr>
+                </tbody>
+            </table>
+        </section>
+        <section class="pm-panel">
+            <h3>On a board</h3>
+            <table class="pm-table pm-shortcut-table">
+                <tbody>
+                    <tr><td><kbd>N</kbd></td><td>Add a card to the selected list (the list of the focused card, else the first)</td></tr>
+                    <tr><td><kbd>F</kbd></td><td>Open or close filters</td></tr>
+                    <tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>Previous / next card in a list</td></tr>
+                    <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>Card in the previous / next list</td></tr>
+                    <tr><td><kbd>Enter</kbd></td><td>Open the focused card</td></tr>
+                    <tr><td><kbd>Shift</kbd> + <kbd>↑</kbd> <kbd>↓</kbd></td><td>Move the focused card up / down</td></tr>
+                    <tr><td><kbd>Shift</kbd> + <kbd>←</kbd> <kbd>→</kbd></td><td>Move the focused card to the previous / next list</td></tr>
+                    <tr><td><kbd>Space</kbd></td><td>Mark the focused card complete / incomplete</td></tr>
+                    <tr><td><kbd>Shift</kbd> + <kbd>←</kbd> <kbd>→</kbd> on a list title</td><td>Move the list left / right</td></tr>
+                </tbody>
+            </table>
+        </section>
+        <section class="pm-panel">
+            <h3>While editing</h3>
+            <table class="pm-table pm-shortcut-table">
+                <tbody>
+                    <tr><td><kbd>Enter</kbd></td><td>Save a title, list name, card or checklist item</td></tr>
+                    <tr><td><kbd>Ctrl</kbd> + <kbd>Enter</kbd></td><td>Save a description or comment</td></tr>
+                    <tr><td><kbd>Esc</kbd></td><td>Cancel the edit</td></tr>
+                </tbody>
+            </table>
+            <p class="pm-muted pm-small" style="margin: 8px 0 0">Board shortcuts are off while you type in a text box. Browser shortcuts are never overridden.</p>
+        </section>
+    </div>
+</Modal>
+
+@code {
+    protected override void OnStoreChanged() { }
+
+    private void Close()
+    {
+        Ui.ShortcutsOpen = false;
+        Ui.Notify();
+    }
+}

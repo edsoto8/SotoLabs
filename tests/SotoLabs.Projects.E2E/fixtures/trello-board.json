@@ -1,0 +1,32 @@
+{
+  "id": "5f0000000000000000000001",
+  "name": "Trello Launch Plan",
+  "desc": "Imported from a Trello JSON export",
+  "closed": false,
+  "prefs": { "background": "green", "backgroundColor": "#519839" },
+  "labels": [
+    { "id": "lab1", "name": "Urgent", "color": "red" },
+    { "id": "lab2", "name": "Design", "color": "purple" }
+  ],
+  "lists": [
+    { "id": "list1", "name": "Ideas", "closed": false, "pos": 1024 },
+    { "id": "list2", "name": "Doing", "closed": false, "pos": 2048 },
+    { "id": "list3", "name": "Shipped", "closed": false, "pos": 4096 }
+  ],
+  "cards": [
+    { "id": "card1", "name": "Write announcement", "desc": "Draft the **blog post**", "idList": "list1", "closed": false, "pos": 1, "due": "2026-12-24T17:00:00.000Z", "dueComplete": false, "idLabels": ["lab1"], "idChecklists": ["cl1"], "idShort": 1 },
+    { "id": "card2", "name": "Design landing page", "desc": "", "idList": "list2", "closed": false, "pos": 1, "due": null, "dueComplete": false, "idLabels": ["lab2"], "idChecklists": [], "idShort": 2 },
+    { "id": "card3", "name": "Old archived idea", "desc": "", "idList": "list1", "closed": true, "pos": 2, "due": null, "dueComplete": false, "idLabels": [], "idChecklists": [], "idShort": 3 },
+    { "id": "card4", "name": "<img src=x onerror=window.__xss=1>", "desc": "<script>window.__xss=2</script>", "idList": "list3", "closed": false, "pos": 1, "due": null, "dueComplete": true, "idLabels": [], "idChecklists": [], "idShort": 4 }
+  ],
+  "checklists": [
+    { "id": "cl1", "idCard": "card1", "name": "Steps", "checkItems": [
+      { "id": "ci1", "name": "Outline", "state": "complete", "pos": 1 },
+      { "id": "ci2", "name": "Review", "state": "incomplete", "pos": 2 }
+    ] }
+  ],
+  "actions": [
+    { "id": "a1", "type": "commentCard", "date": "2026-12-01T10:00:00.000Z", "data": { "text": "Looks good", "card": { "id": "card1" } } }
+  ],
+  "members": []
+}

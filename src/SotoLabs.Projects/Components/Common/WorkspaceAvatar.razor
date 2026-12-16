@@ -1,0 +1,10 @@
+<span class="pm-ws-avatar pm-bg-@Palette.OrDefault(Workspace.Color) @(Large ? "pm-lg" : "")" aria-hidden="true">@Initial</span>
+
+@code {
+    [Parameter, EditorRequired] public Workspace Workspace { get; set; } = null!;
+    [Parameter] public bool Large { get; set; }
+
+    private string Initial => Workspace.Icon.Length > 0
+        ? Workspace.Icon
+        : Workspace.Name.Length > 0 ? char.ToUpperInvariant(Workspace.Name[0]).ToString() : "?";
+}

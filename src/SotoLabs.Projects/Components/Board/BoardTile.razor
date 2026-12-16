@@ -1,0 +1,22 @@
+@inject BoardService Boards
+
+<a class="pm-tile pm-bg-@Palette.OrDefault(Board.BackgroundColor)" href="@($"projects/b/{Board.Id}")" data-board-tile="@Board.Id">
+    <span class="pm-tile-name">@Board.Name</span>
+    <span class="pm-tile-meta">
+        <span>@Meta</span>
+        @if (!Board.IsArchived)
+        {
+            <button class="pm-tile-star" aria-pressed="@(Board.IsFavorite ? "true" : "false")" title="@(Board.IsFavorite ? "Unstar" : "Star")"
+                    aria-label="@(Board.IsFavorite ? $"Unstar {Board.Name}" : $"Star {Board.Name}")" @onclick="Star" @onclick:preventDefault @onclick:stopPropagation>
+                @(Board.IsFavorite ? "★" : "☆")
+            </button>
+        }
+    </span>
+</a>
+
+@code {
+    [Parameter, EditorRequired] public Board Board { get; set; } = null!;
+    [Parameter] public string? Meta { get; set; }
+
+    private void Star() => Boards.ToggleFavorite(Board);
+}

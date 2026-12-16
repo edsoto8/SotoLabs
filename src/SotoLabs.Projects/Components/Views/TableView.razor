@@ -1,0 +1,495 @@
+@* Table view: one row per visible card that passes the filter. Sortable columns, inline editing, paged rendering. *@
+@inherits ProjectsComponent
+
+<div class="pm-view pm-tv">
+    <div class="pm-view-bar">
+        <span class="pm-view-count" role="status" aria-live="polite">@CountText</span>
+        @if (sortKey is not null)
+        {
+            <span class="pm-small pm-view-note">Sorted by @SortName (@(sortDescending ? "descending" : "ascending"))</span>
+            <button class="pm-btn pm-btn-sm" @onclick="ClearSort">Board order</button>
+        }
+    </div>
+
+    @if (rows.Count == 0)
+    {
+        <div class="pm-view-empty">
+            <div class="pm-empty">
+                @if (lists.Count == 0)
+                {
+                    <strong>No lists yet</strong>
+                    <span>Add a list in the Board view to start adding cards.</span>
+                }
+                else if (Filter.IsActive)
+                {
+                    <strong>No cards match the filter</strong>
+                    <span>Change or clear the filter to see more cards.</span>
+                }
+                else
+                {
+                    <strong>No cards yet</strong>
+                    <span>Cards you add in the Board view appear here.</span>
+                }
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="pm-table-wrap pm-tv-wrap">
+            <table class="pm-table pm-tv-table" aria-label="@($"Cards of {Board.Name}")">
+                <thead>
+                    <tr>
+                        @foreach (var column in columns)
+                        {
+                            <th scope="col" aria-sort="@AriaSort(column.Key)" class="@column.CssClass">
+                                <button type="button" @onclick="() => SortBy(column.Key)" title="@($"Sort by {column.Name}")">
+                                    @column.Name
+                                    <span class="pm-tv-sort" aria-hidden="true">@SortArrow(column.Key)</span>
+                                </button>
+                            </th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var card in rows.Take(limit))
+                    {
+                        var dueState = DueDates.State(card, Now, Board.Settings.DueSoonDays);
+                        var (done, total) = card.ChecklistProgress();
+                        <tr @key="card.Id" class="@(card.IsComplete ? "pm-tv-complete" : null)">
+                            <td class="pm-tv-num">
+                                <button type="button" class="pm-btn pm-btn-subtle pm-btn-sm" @onclick="() => OpenCard(card)"
+                                        title="Open card" aria-label="@($"Open card #{card.Number}: {card.Title}")">
+                                    <Icon Name="eye" Size="14" /> #@card.Number
+                                </button>
+                            </td>
+                            <td class="pm-tv-title">
+                                @if (editingTitleId == card.Id)
+                                {
+                                    <input id="@TitleInputId(card)" class="pm-input" value="@titleDraft" maxlength="500" aria-label="@($"Title of card #{card.Number}")"
+                                           @oninput="TitleInput" @onchange="() => CommitTitle(card)" @onkeydown="e => TitleKey(e, card)" @onkeydown:stopPropagation
+                                           @onblur="() => EndEdit(card)" data-select-all />
+                                }
+                                else
+                                {
+                                    <div class="pm-tv-title-cell">
+                                        <button type="button" class="pm-tv-title-btn" @onclick="() => OpenCard(card)" title="Open card">@card.Title</button>
+                                        <button type="button" class="pm-btn pm-btn-subtle pm-btn-sm pm-icon-btn pm-tv-edit" @onclick="() => StartEdit(card)"
+                                                title="Rename" aria-label="@($"Rename card #{card.Number}")"><span aria-hidden="true">✎</span></button>
+                                    </div>
+                                }
+                            </td>
+                            <td>
+                                <select class="pm-select pm-tv-list" value="@card.ListId" @onchange="e => MoveTo(card, e)" aria-label="@($"List of card #{card.Number}")">
+                                    @foreach (var list in lists)
+                                    {
+                                        <option value="@list.Id">@list.Name</option>
+                                    }
+                                </select>
+                            </td>
+                            <td class="pm-tv-labels">
+                                @foreach (var id in card.LabelIds)
+                                {
+                                    if (Board.FindLabel(id) is { } label)
+                                    {
+                                        <LabelChip Label="label" />
+                                    }
+                                }
+                            </td>
+                            <td>
+                                <select class="pm-select pm-tv-prio" value="@card.Priority" @onchange="e => PriorityChanged(card, e)" aria-label="@($"Priority of card #{card.Number}")">
+                                    @foreach (var p in PriorityOrder)
+                                    {
+                                        <option value="@p">@(p == Priority.None ? "—" : p.ToString())</option>
+                                    }
+                                </select>
+                            </td>
+                            <td>
+                                <input type="date" class="pm-input pm-tv-date" value="@DateText(card.StartDate)" @onchange="e => StartChanged(card, e)"
+                                       aria-label="@($"Start date of card #{card.Number}")" />
+                            </td>
+                            <td>
+                                <div class="pm-tv-due">
+                                    <input type="date" class="pm-input pm-tv-date" value="@DateText(card.DueDate)" @onchange="e => DueChanged(card, e)"
+                                           aria-label="@($"Due date of card #{card.Number}")" />
+                                    @if (dueState != DueState.None)
+                                    {
+                                        <span class="pm-badge pm-badge-due-@dueState" title="@DueDates.Describe(dueState)">
+                                            @if (card.DueTime is { } time)
+                                            {
+                                                @time.ToString("h:mm tt", CultureInfo.InvariantCulture)<text> · </text>
+                                            }
+                                            @DueDates.Describe(dueState)
+                                        </span>
+                                    }
+                                </div>
+                            </td>
+                            <td class="pm-tv-center">
+                                <input type="checkbox" class="pm-tv-check" checked="@card.IsComplete" @onchange="e => CompleteChanged(card, e)"
+                                       aria-label="@($"Card #{card.Number} complete")" />
+                            </td>
+                            <td>
+                                @if (total > 0)
+                                {
+                                    <span class="pm-tv-progress" title="@($"{done} of {total} checklist items done")">
+                                        <span class="pm-tv-progress-bar" aria-hidden="true"><span style="@ProgressStyle(done, total)"></span></span>
+                                        <span>@done/@total</span>
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="pm-muted" aria-hidden="true">—</span><span class="pm-sr-only">No checklist</span>
+                                }
+                            </td>
+                            @foreach (var field in Board.CustomFields)
+                            {
+                                card.CustomFieldValues.TryGetValue(field.Id, out var value);
+                                var label = $"{field.Name} of card #{card.Number}";
+                                <td class="pm-tv-field">
+                                    @switch (field.Type)
+                                    {
+                                        case CustomFieldType.Checkbox:
+                                            <input type="checkbox" class="pm-tv-check" checked="@(value == "true")" @onchange="e => CheckboxField(card, field, e)" aria-label="@label" />
+                                            break;
+                                        case CustomFieldType.Dropdown:
+                                            <select class="pm-select" value="@(value ?? string.Empty)" @onchange="e => SetField(card, field, e.Value?.ToString())" aria-label="@label">
+                                                <option value="">—</option>
+                                                @foreach (var option in field.Options)
+                                                {
+                                                    <option value="@option">@option</option>
+                                                }
+                                                @if (!string.IsNullOrEmpty(value) && !field.Options.Contains(value))
+                                                {
+                                                    <option value="@value">@value</option>
+                                                }
+                                            </select>
+                                            break;
+                                        case CustomFieldType.Date:
+                                            <input type="date" class="pm-input pm-tv-date" value="@value" @onchange="e => SetField(card, field, e.Value?.ToString())" aria-label="@label" />
+                                            break;
+                                        case CustomFieldType.Number:
+                                            <input type="number" step="any" class="pm-input pm-tv-number" value="@value" @onchange="e => SetNumber(card, field, e.Value?.ToString())" aria-label="@label" />
+                                            break;
+                                        case CustomFieldType.Url:
+                                            <div class="pm-tv-url">
+                                                <input type="url" class="pm-input" value="@value" placeholder="https://" @onchange="e => SetUrl(card, field, e.Value?.ToString())" aria-label="@label" />
+                                                @if (value is not null && Links.IsSafe(value))
+                                                {
+                                                    <a class="pm-btn pm-btn-subtle pm-btn-sm pm-icon-btn" href="@value" target="_blank" rel="noopener noreferrer nofollow"
+                                                       title="Open link" aria-label="@($"Open link: {Links.Describe(value)}")"><Icon Name="link" Size="14" /></a>
+                                                }
+                                            </div>
+                                            break;
+                                        default:
+                                            <input class="pm-input pm-tv-text" value="@value" maxlength="5000" @onchange="e => SetField(card, field, e.Value?.ToString())" aria-label="@label" />
+                                            break;
+                                    }
+                                </td>
+                            }
+                            <td class="pm-tv-updated">
+                                <time datetime="@card.UpdatedAt.ToString("o", CultureInfo.InvariantCulture)" title="@FullTime(card.UpdatedAt)">@ShortDate(card.UpdatedAt)</time>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        @if (rows.Count > limit)
+        {
+            <div class="pm-view-more">
+                <span class="pm-small">Showing @limit of @rows.Count cards.</span>
+                <button class="pm-btn pm-btn-sm" @onclick="ShowMore">Show @Math.Min(PageSize, rows.Count - limit) more</button>
+                <button class="pm-btn pm-btn-sm pm-btn-subtle" @onclick="ShowAll">Show all</button>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    private const int PageSize = 100;
+
+    private static readonly Priority[] PriorityOrder = [Priority.None, Priority.Low, Priority.Medium, Priority.High, Priority.Critical];
+
+    private sealed record Column(string Key, string Name, CustomFieldDefinition? Field = null, string? CssClass = null);
+
+    private List<TaskCard> rows = [];
+    private List<BoardList> lists = [];
+    private Dictionary<string, int> listIndex = [];
+    private List<Column> columns = [];
+    private string? sortKey;
+    private bool sortDescending;
+    private int limit = PageSize;
+    private string? editingTitleId;
+    private string titleDraft = "";
+    private bool focusTitle;
+
+    private long seenVersion = long.MinValue;
+    private string? seenBoardId;
+    private CardFilter? seenFilter;
+    private DateTimeOffset seenNow;
+
+    [Parameter, EditorRequired] public Board Board { get; set; } = null!;
+    [Parameter, EditorRequired] public CardFilter Filter { get; set; } = null!;
+    [Parameter] public DateTimeOffset Now { get; set; }
+    /// <summary>Changes whenever store data or the filter changes, so the view recomputes.</summary>
+    [Parameter] public long Version { get; set; }
+
+    // The board page re-renders this view (with a new Version) whenever the store changes, so the base
+    // class's own re-render subscriptions would only render twice.
+    protected override void OnStoreChanged() { }
+
+    protected override void OnUiChanged() { }
+
+    protected override void OnParametersSet()
+    {
+        var boardChanged = seenBoardId != Board.Id;
+        if (boardChanged)
+        {
+            sortKey = null;
+            sortDescending = false;
+            limit = PageSize;
+            editingTitleId = null;
+        }
+        if (boardChanged || Version != seenVersion || !ReferenceEquals(Filter, seenFilter) || Now != seenNow)
+        {
+            seenBoardId = Board.Id;
+            seenVersion = Version;
+            seenFilter = Filter;
+            seenNow = Now;
+            Recompute();
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (focusTitle && editingTitleId is not null)
+        {
+            focusTitle = false;
+            await Js.Focus("#" + TitleInputIdFor(editingTitleId));
+        }
+    }
+
+    private void Recompute()
+    {
+        lists = Store.ActiveListsOf(Board.Id).ToList();
+        listIndex = new Dictionary<string, int>(lists.Count);
+        for (var i = 0; i < lists.Count; i++) listIndex[lists[i].Id] = i;
+
+        columns =
+        [
+            new("number", "#", null, "pm-tv-col-num"),
+            new("title", "Title", null, "pm-tv-col-title"),
+            new("list", "List"),
+            new("labels", "Labels"),
+            new("priority", "Priority"),
+            new("start", "Start"),
+            new("due", "Due"),
+            new("complete", "Done"),
+            new("checklist", "Checklist"),
+        ];
+        foreach (var field in Board.CustomFields) columns.Add(new("f:" + field.Id, field.Name.Length > 0 ? field.Name : "Field", field));
+        columns.Add(new("updated", "Updated"));
+        if (sortKey is not null && columns.All(c => c.Key != sortKey)) sortKey = null;
+
+        var visible = Store.VisibleCardsOf(Board.Id);
+        var filtered = Filter.IsActive ? visible.Where(c => Filter.Matches(c, Board, Now)).ToList() : visible.ToList();
+        rows = sortKey is null ? filtered : ViewSort.Sort(filtered, KeyFor(sortKey), sortDescending);
+        if (editingTitleId is not null && rows.All(c => c.Id != editingTitleId)) editingTitleId = null;
+    }
+
+    private Func<TaskCard, IComparable?> KeyFor(string key)
+    {
+        if (key.StartsWith("f:", StringComparison.Ordinal))
+        {
+            var field = Board.FindField(key[2..]);
+            if (field is null) return _ => null;
+            return c => c.CustomFieldValues.TryGetValue(field.Id, out var v) && v.Length > 0 ? FieldFormat.SortKey(field, v) : null;
+        }
+        return key switch
+        {
+            "number" => c => c.Number,
+            "title" => c => c.Title.Length > 0 ? c.Title : null,
+            "list" => c => listIndex.TryGetValue(c.ListId, out var i) ? i : null,
+            "labels" => c => LabelSortText(c),
+            "priority" => c => c.Priority == Priority.None ? null : (int)c.Priority,
+            "start" => c => c.StartDate,
+            "due" => c => DueDates.DueMoment(c),
+            "complete" => c => c.IsComplete,
+            "checklist" => c => ChecklistRatio(c),
+            "updated" => c => c.UpdatedAt,
+            _ => _ => null,
+        };
+    }
+
+    private string? LabelSortText(TaskCard card)
+    {
+        var names = card.LabelIds.Select(id => Board.FindLabel(id)).OfType<Label>().Select(l => l.Name.Length > 0 ? l.Name : l.Color).ToList();
+        return names.Count == 0 ? null : string.Join(", ", names);
+    }
+
+    private static IComparable? ChecklistRatio(TaskCard card)
+    {
+        var (done, total) = card.ChecklistProgress();
+        return total == 0 ? null : (double)done / total;
+    }
+
+    private string CountText
+    {
+        get
+        {
+            var text = rows.Count == 1 ? "1 card" : $"{rows.Count} cards";
+            if (Filter.IsActive) text += " match the filter";
+            return text;
+        }
+    }
+
+    private string SortName => columns.FirstOrDefault(c => c.Key == sortKey)?.Name ?? "";
+
+    private void SortBy(string key)
+    {
+        if (sortKey == key) sortDescending = !sortDescending;
+        else
+        {
+            sortKey = key;
+            sortDescending = false;
+        }
+        Recompute();
+    }
+
+    private void ClearSort()
+    {
+        sortKey = null;
+        sortDescending = false;
+        Recompute();
+    }
+
+    private string AriaSort(string key) => sortKey != key ? "none" : sortDescending ? "descending" : "ascending";
+
+    private string SortArrow(string key) => sortKey != key ? "↕" : sortDescending ? "▼" : "▲";
+
+    private void ShowMore() => limit += PageSize;
+
+    private void ShowAll() => limit = Math.Max(limit, rows.Count);
+
+    private void OpenCard(TaskCard card)
+    {
+        Ui.SelectedListId = card.ListId;
+        Ui.OpenCard(card.Id);
+        Nav.NavigateTo($"projects/b/{Board.Id}?card={card.Id}", replace: true);
+    }
+
+    // ---------------------------------------------------------- title editing
+
+    private static string TitleInputIdFor(string cardId) => "pm-tv-title-" + cardId;
+
+    private static string TitleInputId(TaskCard card) => TitleInputIdFor(card.Id);
+
+    private void StartEdit(TaskCard card)
+    {
+        editingTitleId = card.Id;
+        titleDraft = card.Title;
+        focusTitle = true;
+    }
+
+    private void TitleInput(ChangeEventArgs e) => titleDraft = e.Value?.ToString() ?? "";
+
+    private void TitleKey(KeyboardEventArgs e, TaskCard card)
+    {
+        if (e.Key == "Enter") CommitTitle(card);
+        else if (e.Key == "Escape") editingTitleId = null;
+    }
+
+    /// <summary>Leaving the input without a change (no change event) just closes the editor.</summary>
+    private void EndEdit(TaskCard card)
+    {
+        if (editingTitleId == card.Id) editingTitleId = null;
+    }
+
+    private void CommitTitle(TaskCard card)
+    {
+        if (editingTitleId != card.Id) return;
+        editingTitleId = null;
+        var title = titleDraft.Trim();
+        if (title.Length == 0)
+        {
+            Ui.ShowToast("A card needs a title.", ToastKind.Error);
+            return;
+        }
+        Try(() => Cards.Rename(card, title));
+    }
+
+    // ---------------------------------------------------------- other inline edits
+
+    private void MoveTo(TaskCard card, ChangeEventArgs e)
+    {
+        var listId = e.Value?.ToString();
+        if (string.IsNullOrEmpty(listId) || listId == card.ListId) return;
+        Try(() => Cards.Move(card, listId, Store.ActiveCardsIn(listId).Count));
+    }
+
+    private void PriorityChanged(TaskCard card, ChangeEventArgs e)
+    {
+        if (Enum.TryParse<Priority>(e.Value?.ToString(), out var priority) && priority != card.Priority) Try(() => Cards.SetPriority(card, priority));
+    }
+
+    private void StartChanged(TaskCard card, ChangeEventArgs e) => SetDates(card, ParseDate(e.Value), card.DueDate);
+
+    private void DueChanged(TaskCard card, ChangeEventArgs e) => SetDates(card, card.StartDate, ParseDate(e.Value));
+
+    private void SetDates(TaskCard card, DateOnly? start, DateOnly? due)
+    {
+        if (start == card.StartDate && due == card.DueDate) return;
+        if (start is not null && due is not null && start > due) Ui.ShowToast("Note: the start date is after the due date.", ToastKind.Info);
+        Try(() => Cards.SetDates(card, start, due, card.DueTime));
+    }
+
+    private void CompleteChanged(TaskCard card, ChangeEventArgs e)
+    {
+        var complete = e.Value is bool b && b;
+        if (complete != card.IsComplete) Try(() => Cards.SetComplete(card, complete));
+    }
+
+    private void CheckboxField(TaskCard card, CustomFieldDefinition field, ChangeEventArgs e) =>
+        SetField(card, field, e.Value is bool b && b ? "true" : null);
+
+    private void SetField(TaskCard card, CustomFieldDefinition field, string? value)
+    {
+        value = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        card.CustomFieldValues.TryGetValue(field.Id, out var current);
+        if (value == (string.IsNullOrEmpty(current) ? null : current)) return;
+        Try(() => Cards.SetCustomField(card, field.Id, value));
+    }
+
+    private void SetNumber(TaskCard card, CustomFieldDefinition field, string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) { SetField(card, field, null); return; }
+        if (double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) && double.IsFinite(number))
+            SetField(card, field, number.ToString("R", CultureInfo.InvariantCulture));
+        else Ui.ShowToast("Enter a number.", ToastKind.Error);
+    }
+
+    private void SetUrl(TaskCard card, CustomFieldDefinition field, string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) { SetField(card, field, null); return; }
+        if (Links.TryNormalize(value, out var url)) SetField(card, field, url);
+        else Ui.ShowToast("Enter a full http:// or https:// address.", ToastKind.Error);
+    }
+
+    // ---------------------------------------------------------- formatting
+
+    private static string? DateText(DateOnly? date) => date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    private static DateOnly? ParseDate(object? value) =>
+        DateOnly.TryParseExact(value?.ToString(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
+
+    private static string ProgressStyle(int done, int total) =>
+        "width: " + (total == 0 ? 0 : 100.0 * done / total).ToString("0.#", CultureInfo.InvariantCulture) + "%";
+
+    private string ShortDate(DateTimeOffset moment)
+    {
+        var local = moment.ToOffset(Now.Offset);
+        return DueDates.Format(DateOnly.FromDateTime(local.DateTime), null, DateOnly.FromDateTime(Now.DateTime));
+    }
+
+    private string FullTime(DateTimeOffset moment) =>
+        moment.ToOffset(Now.Offset).ToString("MMM d, yyyy h:mm tt", CultureInfo.InvariantCulture);
+}

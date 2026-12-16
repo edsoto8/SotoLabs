@@ -1,0 +1,29 @@
+@inherits ProjectsComponent
+
+@if (Ui.Confirmation is { } request)
+{
+    <Modal Title="@request.Title" OnClose="() => Ui.ResolveConfirmation(false)" FocusSelector="#pm-confirm-cancel">
+        <ChildContent>
+            <p style="white-space: pre-line">@request.Message</p>
+            @if (request.RequireText is not null)
+            {
+                <div class="pm-field">
+                    <label for="pm-confirm-text">Type <strong>@request.RequireText</strong> to confirm</label>
+                    <input id="pm-confirm-text" class="pm-input" @bind="typed" @bind:event="oninput" autocomplete="off" />
+                </div>
+            }
+        </ChildContent>
+        <Footer>
+            <button id="pm-confirm-cancel" class="pm-btn" @onclick="() => Ui.ResolveConfirmation(false)">Cancel</button>
+            <button id="pm-confirm-ok" class="pm-btn @(request.Danger ? "pm-btn-danger" : "pm-btn-primary")"
+                    disabled="@(request.RequireText is not null && typed.Trim() != request.RequireText)"
+                    @onclick="() => { typed = string.Empty; Ui.ResolveConfirmation(true); }">@request.ConfirmLabel</button>
+        </Footer>
+    </Modal>
+}
+
+@code {
+    private string typed = "";
+
+    protected override void OnStoreChanged() { }
+}

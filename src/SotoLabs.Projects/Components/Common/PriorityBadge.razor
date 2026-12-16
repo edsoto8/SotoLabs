@@ -1,0 +1,8 @@
+@if (Priority != Priority.None)
+{
+    <span class="pm-prio pm-prio-@Priority" title="Priority: @Priority">@Priority</span>
+}
+
+@code {
+    [Parameter] public Priority Priority { get; set; }
+}

@@ -1,0 +1,420 @@
+@* Timeline view: a Gantt-like chart of cards with dates, grouped by list. Cards without dates are listed below. *@
+@inherits ProjectsComponent
+
+<div class="pm-view pm-tl" style="@($"--pm-tl-day: {dayWidth}px; --pm-tl-grid: {(zoom == TimelineZoom.Quarter ? dayWidth * 7 : dayWidth)}px")">
+    <div class="pm-view-bar">
+        <div class="pm-cal-nav" role="group" aria-label="Timeline navigation">
+            <button type="button" class="pm-btn pm-btn-sm pm-icon-btn" @onclick="() => Shift(-1)" aria-label="@($"Earlier by {ShiftText}")" title="@($"Earlier by {ShiftText}")"><Icon Name="chevron-left" /></button>
+            <button type="button" class="pm-btn pm-btn-sm" @onclick="GoToday">Today</button>
+            <button type="button" class="pm-btn pm-btn-sm pm-icon-btn" @onclick="() => Shift(1)" aria-label="@($"Later by {ShiftText}")" title="@($"Later by {ShiftText}")"><Icon Name="chevron-right" /></button>
+            @if (offsetDays != 0)
+            {
+                <button type="button" class="pm-btn pm-btn-sm" @onclick="Fit" title="Fit the range to the cards' dates">Fit</button>
+            }
+        </div>
+        <h2 class="pm-view-title" aria-live="polite">@RangeText</h2>
+        <span class="pm-spacer"></span>
+        <span class="pm-view-count pm-small">@(scheduledCount == 1 ? "1 scheduled card" : $"{scheduledCount} scheduled cards")</span>
+        <div class="pm-seg" role="group" aria-label="Zoom">
+            @foreach (var z in Zooms)
+            {
+                <button type="button" class="pm-btn pm-btn-sm" aria-pressed="@(zoom == z ? "true" : "false")" @onclick="() => SetZoom(z)">@z</button>
+            }
+        </div>
+    </div>
+
+    @if (scheduledCount == 0)
+    {
+        <div class="pm-view-empty">
+            <div class="pm-empty">
+                <strong>@(Filter.IsActive ? "No scheduled cards match the filter" : "No scheduled cards")</strong>
+                <span>Give cards a start or due date (open a card and set its dates) to see them on the timeline.</span>
+            </div>
+        </div>
+    }
+    else
+    {
+        var width = totalDays * dayWidth;
+        var todayOffset = today.DayNumber - rangeStart.DayNumber;
+        var todayVisible = todayOffset >= 0 && todayOffset < totalDays;
+        var budget = rowLimit;
+        <div class="pm-tl-scroll" role="region" aria-label="@($"Timeline, {RangeText}")" tabindex="0">
+            <div class="pm-tl-inner" style="@($"width: calc(var(--pm-tl-name) + {width}px)")">
+                <div class="pm-tl-head">
+                    <div class="pm-tl-corner">Card</div>
+                    <div class="pm-tl-scale" style="@Px("width", width)" aria-hidden="true">
+                        <div class="pm-tl-scale-row pm-tl-months">
+                            @foreach (var (start, count, label) in months)
+                            {
+                                <span style="@Px("width", count * dayWidth)" title="@label">@label</span>
+                            }
+                        </div>
+                        <div class="pm-tl-scale-row pm-tl-units">
+                            @if (zoom == TimelineZoom.Quarter)
+                            {
+                                @foreach (var (start, count) in weeks)
+                                {
+                                    <span style="@Px("width", count * dayWidth)" class="@(start <= today && today < start.AddDays(count) ? "pm-tl-now" : null)">@start.ToString("MMM d", CultureInfo.InvariantCulture)</span>
+                                }
+                            }
+                            else
+                            {
+                                @for (var d = rangeStart; d <= rangeEnd; d = d.AddDays(1))
+                                {
+                                    <span class="@DayClass(d)">@DayText(d)</span>
+                                }
+                            }
+                        </div>
+                        @if (todayVisible)
+                        {
+                            <span id="pm-tl-today" class="pm-tl-today-head" style="@Px("left", todayOffset * dayWidth)"></span>
+                        }
+                    </div>
+                </div>
+                <div class="pm-tl-body">
+                    @if (todayVisible)
+                    {
+                        <div class="pm-tl-today-line" style="@($"left: calc(var(--pm-tl-name) + {todayOffset * dayWidth + dayWidth / 2}px)")" aria-hidden="true"></div>
+                    }
+                    @foreach (var group in groups)
+                    {
+                        var collapsed = collapsedLists.Contains(group.List.Id);
+                        var take = collapsed ? 0 : Math.Min(budget, group.Cards.Count);
+                        budget -= take;
+                        <div @key="group.List.Id" role="group" class="pm-tl-group" aria-label="@($"{group.List.Name}, {CardsText(group.Cards.Count)}")">
+                            <div class="pm-tl-group-head">
+                                <button type="button" class="pm-tl-group-toggle" aria-expanded="@(collapsed ? "false" : "true")" @onclick="() => ToggleGroup(group.List.Id)">
+                                    <Icon Name="@(collapsed ? "chevron-right" : "chevron-down")" Size="14" />
+                                    <span class="pm-tl-group-name">@group.List.Name</span>
+                                    <span class="pm-cal-count">@group.Cards.Count</span>
+                                </button>
+                            </div>
+                            @if (!collapsed)
+                            {
+                                <ul class="pm-tl-rows">
+                                    @for (var i = 0; i < take; i++)
+                                    {
+                                        var card = group.Cards[i];
+                                        @Row(card, width)
+                                    }
+                                    @if (take < group.Cards.Count)
+                                    {
+                                        <li class="pm-tl-hidden-note pm-small pm-muted">@CardsText(group.Cards.Count - take) not shown. Use “Show more” below.</li>
+                                    }
+                                </ul>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+        @if (budget <= 0 && HiddenRows > 0)
+        {
+            <div class="pm-view-more">
+                <span class="pm-small">Showing @rowLimit of @(rowLimit + HiddenRows) rows.</span>
+                <button type="button" class="pm-btn pm-btn-sm" @onclick="ShowMore">Show @Math.Min(RowPage, HiddenRows) more</button>
+            </div>
+        }
+        <p class="pm-small pm-view-note pm-tl-legend" aria-hidden="true">
+            <span class="pm-tl-key pm-tl-key-bar"></span> Start to due date
+            <span class="pm-tl-key pm-tl-key-single"></span> Single date
+            <span class="pm-tl-key pm-tl-key-overdue"></span> Overdue
+            <span class="pm-tl-key pm-tl-key-done"></span> Complete
+        </p>
+    }
+
+    <section class="pm-panel pm-cal-nodue" aria-label="Cards without dates">
+        <button type="button" class="pm-cal-nodue-toggle" aria-expanded="@(showUnscheduled ? "true" : "false")" aria-controls="pm-tl-unscheduled" @onclick="() => showUnscheduled = !showUnscheduled">
+            <Icon Name="@(showUnscheduled ? "chevron-down" : "chevron-right")" Size="14" />
+            <span>Not scheduled</span>
+            <span class="pm-cal-count">@unscheduled.Count</span>
+        </button>
+        @if (showUnscheduled)
+        {
+            <div id="pm-tl-unscheduled">
+                @if (unscheduled.Count == 0)
+                {
+                    <p class="pm-small pm-muted">Every @(Filter.IsActive ? "matching " : "")card has a start or due date.</p>
+                }
+                else
+                {
+                    <p class="pm-small pm-muted">These cards have no start or due date. Open a card to schedule it.</p>
+                    <ul class="pm-tl-unscheduled-list">
+                        @foreach (var card in unscheduled.Take(unscheduledLimit))
+                        {
+                            <li @key="card.Id">
+                                <button type="button" class="pm-tl-unscheduled-item @(card.IsComplete ? "pm-tl-done-text" : null)" @onclick="() => OpenCard(card)">
+                                    <span class="pm-muted">#@card.Number</span> @card.Title
+                                    @if (card.IsComplete) { <span class="pm-sr-only">(complete)</span> }
+                                </button>
+                                <span class="pm-small pm-muted">@ListName(card)</span>
+                            </li>
+                        }
+                    </ul>
+                    @if (unscheduled.Count > unscheduledLimit)
+                    {
+                        <button type="button" class="pm-btn pm-btn-sm" @onclick="() => unscheduledLimit += UnscheduledPage">Show more (@(unscheduled.Count - unscheduledLimit) remaining)</button>
+                    }
+                }
+            </div>
+        }
+    </section>
+</div>
+
+@code {
+    private const int RowPage = 300;
+    private const int UnscheduledPage = 200;
+    private static readonly TimelineZoom[] Zooms = [TimelineZoom.Week, TimelineZoom.Month, TimelineZoom.Quarter];
+
+    private sealed record Group(BoardList List, List<TaskCard> Cards);
+
+    private TimelineZoom zoom = TimelineZoom.Month;
+    private int dayWidth = TimelineMath.DayWidth(TimelineZoom.Month);
+    private List<Group> groups = [];
+    private List<TaskCard> scheduled = [];
+    private List<TaskCard> unscheduled = [];
+    private Dictionary<string, string> listNames = [];
+    private readonly HashSet<string> collapsedLists = [];
+    private int scheduledCount;
+    private DateOnly today;
+    private DateOnly fitStart, fitEnd;
+    private DateOnly rangeStart, rangeEnd;
+    private int offsetDays;
+    private int totalDays;
+    private IReadOnlyList<(DateOnly Start, int Days, string Label)> months = [];
+    private IReadOnlyList<(DateOnly Start, int Days)> weeks = [];
+    private int rowLimit = RowPage;
+    private bool showUnscheduled;
+    private int unscheduledLimit = UnscheduledPage;
+    private bool scrollToToday = true;
+
+    private long seenVersion = long.MinValue;
+    private string? seenBoardId;
+    private CardFilter? seenFilter;
+    private DateTimeOffset seenNow;
+
+    [Parameter, EditorRequired] public Board Board { get; set; } = null!;
+    [Parameter, EditorRequired] public CardFilter Filter { get; set; } = null!;
+    [Parameter] public DateTimeOffset Now { get; set; }
+    /// <summary>Changes whenever store data or the filter changes, so the view recomputes.</summary>
+    [Parameter] public long Version { get; set; }
+
+    // The board page re-renders this view (with a new Version) on every store change.
+    protected override void OnStoreChanged() { }
+
+    protected override void OnUiChanged() { }
+
+    protected override void OnParametersSet()
+    {
+        var boardChanged = seenBoardId != Board.Id;
+        if (boardChanged)
+        {
+            collapsedLists.Clear();
+            offsetDays = 0;
+            rowLimit = RowPage;
+            unscheduledLimit = UnscheduledPage;
+            scrollToToday = true;
+        }
+        if (boardChanged || Version != seenVersion || !ReferenceEquals(Filter, seenFilter) || Now != seenNow)
+        {
+            seenBoardId = Board.Id;
+            seenVersion = Version;
+            seenFilter = Filter;
+            seenNow = Now;
+            Recompute();
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (scrollToToday)
+        {
+            scrollToToday = false;
+            if (scheduledCount > 0) await Js.Call("scrollIntoView", "#pm-tl-today");
+        }
+    }
+
+    private void Recompute()
+    {
+        today = DateOnly.FromDateTime(Now.DateTime);
+        var lists = Store.ActiveListsOf(Board.Id);
+        listNames = lists.ToDictionary(l => l.Id, l => l.Name);
+        var visible = Store.VisibleCardsOf(Board.Id);
+        var matching = Filter.IsActive ? visible.Where(c => Filter.Matches(c, Board, Now)).ToList() : visible.ToList();
+
+        scheduled = [];
+        unscheduled = [];
+        foreach (var card in matching)
+        {
+            if (TimelineMath.Span(card) is null) unscheduled.Add(card);
+            else scheduled.Add(card);
+        }
+        scheduledCount = scheduled.Count;
+
+        var byList = scheduled.GroupBy(c => c.ListId).ToDictionary(g => g.Key, g => g.ToList());
+        groups = [];
+        foreach (var list in lists)
+        {
+            if (!byList.TryGetValue(list.Id, out var cards)) continue;
+            groups.Add(new Group(list, ViewSort.Sort(cards, c => TimelineMath.Span(c)?.Start, descending: false)));
+        }
+        Layout();
+    }
+
+    /// <summary>Recomputes the visible range and the scale (no store reads).</summary>
+    private void Layout()
+    {
+        dayWidth = TimelineMath.DayWidth(zoom);
+        (fitStart, fitEnd) = TimelineMath.FitRange(scheduled, today, zoom);
+        rangeStart = fitStart.AddDays(offsetDays);
+        rangeEnd = fitEnd.AddDays(offsetDays);
+        totalDays = rangeEnd.DayNumber - rangeStart.DayNumber + 1;
+        months = TimelineMath.Months(rangeStart, rangeEnd);
+        weeks = TimelineMath.Weeks(rangeStart, rangeEnd);
+    }
+
+    private int ExpandedRows => groups.Where(g => !collapsedLists.Contains(g.List.Id)).Sum(g => g.Cards.Count);
+
+    private int HiddenRows => Math.Max(0, ExpandedRows - rowLimit);
+
+    private string ShiftText => zoom switch
+    {
+        TimelineZoom.Week => "1 week",
+        TimelineZoom.Quarter => "13 weeks",
+        _ => "4 weeks",
+    };
+
+    private string RangeText
+    {
+        get
+        {
+            var c = CultureInfo.InvariantCulture;
+            return rangeStart.Year == rangeEnd.Year
+                ? $"{rangeStart.ToString("MMM d", c)} – {rangeEnd.ToString("MMM d, yyyy", c)}"
+                : $"{rangeStart.ToString("MMM d, yyyy", c)} – {rangeEnd.ToString("MMM d, yyyy", c)}";
+        }
+    }
+
+    private void Shift(int direction)
+    {
+        offsetDays += direction * TimelineMath.ShiftDays(zoom);
+        Layout();
+    }
+
+    private void Fit()
+    {
+        offsetDays = 0;
+        Layout();
+    }
+
+    private void GoToday()
+    {
+        if (today < rangeStart || today > rangeEnd)
+        {
+            // Put today near the start of the range.
+            var start = DueDates.StartOfWeek(today.AddDays(-7));
+            offsetDays = start.DayNumber - fitStart.DayNumber;
+            Layout();
+        }
+        scrollToToday = true;
+    }
+
+    private void SetZoom(TimelineZoom value)
+    {
+        if (zoom == value) return;
+        zoom = value;
+        offsetDays = 0;
+        Layout();
+        scrollToToday = true;
+    }
+
+    private void ToggleGroup(string listId)
+    {
+        if (!collapsedLists.Remove(listId)) collapsedLists.Add(listId);
+    }
+
+    private void ShowMore() => rowLimit += RowPage;
+
+    private void OpenCard(TaskCard card)
+    {
+        Ui.SelectedListId = card.ListId;
+        Ui.OpenCard(card.Id);
+        Nav.NavigateTo($"projects/b/{Board.Id}?card={card.Id}", replace: true);
+    }
+
+    private string ListName(TaskCard card) => listNames.TryGetValue(card.ListId, out var name) ? name : "";
+
+    /// <summary>CSS variables for a bar in a palette color (soft fill, solid edge, readable text in both themes).</summary>
+    private static string BarColors(string key) => $"--pm-bar: var(--pm-c-{key}); --pm-bar-soft: var(--pm-c-{key}-soft); --pm-bar-text: var(--pm-c-{key}-text)";
+
+    private static string CardsText(int count) => count == 1 ? "1 card" : $"{count} cards";
+
+    private static string Px(string property, int value) => $"{property}: {value.ToString(CultureInfo.InvariantCulture)}px";
+
+    private string DayText(DateOnly day) =>
+        zoom == TimelineZoom.Week
+            ? day.ToString("ddd d", CultureInfo.InvariantCulture)
+            : day.Day.ToString(CultureInfo.InvariantCulture);
+
+    private string? DayClass(DateOnly day)
+    {
+        if (day == today) return "pm-tl-now";
+        return day.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday ? "pm-tl-weekend" : null;
+    }
+
+    private string DatesText(TaskCard card)
+    {
+        if (card.StartDate is { } start && card.DueDate is { } due)
+        {
+            return start == due ? DueDates.Format(due, card.DueTime, today) : $"{DueDates.Format(start, null, today)} – {DueDates.Format(due, card.DueTime, today)}";
+        }
+        if (card.DueDate is { } onlyDue) return "Due " + DueDates.Format(onlyDue, card.DueTime, today);
+        if (card.StartDate is { } onlyStart) return "Starts " + DueDates.Format(onlyStart, null, today);
+        return "";
+    }
+
+    private RenderFragment Row(TaskCard card, int width) => __builder =>
+    {
+        var state = DueDates.State(card, Now, Board.Settings.DueSoonDays);
+        var bar = TimelineMath.Bar(card, rangeStart, rangeEnd);
+        var span = TimelineMath.Span(card);
+        var label = card.LabelIds.Select(id => Board.FindLabel(id)).OfType<Label>().FirstOrDefault();
+        var color = state == DueState.Overdue ? "--pm-bar: var(--pm-danger); --pm-bar-soft: var(--pm-danger-soft); --pm-bar-text: var(--pm-danger)"
+            : BarColors(label is null ? "gray" : Palette.OrDefault(label.Color));
+        var dates = DatesText(card);
+        var aria = $"{card.Title}, {dates}" + (state is DueState.Overdue or DueState.DueToday or DueState.DueSoon or DueState.Complete ? $", {DueDates.Describe(state).ToLowerInvariant()}" : "")
+            + (label is not null ? $", label {(label.Name.Length > 0 ? label.Name : label.Color)}" : "");
+        <li @key="card.Id" class="pm-tl-row">
+            <div class="pm-tl-name">
+                <button type="button" class="pm-tl-name-btn @(card.IsComplete ? "pm-tl-done-text" : null)" @onclick="() => OpenCard(card)" aria-label="@aria" title="@($"#{card.Number} {card.Title}")">
+                    <span class="pm-tl-name-title">@card.Title</span>
+                    <span class="pm-tl-name-dates @(state == DueState.Overdue ? "pm-tl-overdue-text" : null)">@dates</span>
+                </button>
+            </div>
+            <div class="pm-tl-track" style="@Px("width", width)">
+                @if (bar is { } b)
+                {
+                    <div class="pm-tl-bar @(b.SingleDay ? "pm-tl-single" : null) @(card.IsComplete ? "pm-tl-done" : null) @(state == DueState.Overdue ? "pm-tl-overdue" : null) @(b.ClippedStart ? "pm-tl-clip-start" : null) @(b.ClippedEnd ? "pm-tl-clip-end" : null)"
+                         style="@($"left: {b.Offset * dayWidth}px; width: {b.Days * dayWidth}px; {color}")"
+                         title="@($"{card.Title} · {dates}")" aria-hidden="true" @onclick="() => OpenCard(card)">
+                        @if (!b.SingleDay && b.Days * dayWidth >= 40)
+                        {
+                            <span class="pm-tl-bar-text">@(card.IsComplete ? "✓ " : "")@card.Title</span>
+                        }
+                    </div>
+                }
+                else if (span is { } s)
+                {
+                    @if (s.End < rangeStart)
+                    {
+                        <span class="pm-tl-out pm-tl-out-left" aria-hidden="true">← @DueDates.Format(s.End, null, today)</span>
+                    }
+                    else
+                    {
+                        <span class="pm-tl-out pm-tl-out-right" aria-hidden="true">@DueDates.Format(s.Start, null, today) →</span>
+                    }
+                }
+            </div>
+        </li>
+    };
+}

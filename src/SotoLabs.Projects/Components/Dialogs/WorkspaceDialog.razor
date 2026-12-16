@@ -1,0 +1,71 @@
+@inherits ProjectsComponent
+
+<Modal Title="@(Workspace is null ? "Create workspace" : "Edit workspace")" OnClose="OnClose" FocusSelector="#pm-ws-name">
+    <ChildContent>
+        <form @onsubmit="Save" @onsubmit:preventDefault>
+            <div class="pm-field">
+                <label for="pm-ws-name">Name</label>
+                <input id="pm-ws-name" class="pm-input" @bind="name" @bind:event="oninput" maxlength="100" required />
+            </div>
+            <div class="pm-field">
+                <label for="pm-ws-desc">Description</label>
+                <textarea id="pm-ws-desc" class="pm-textarea" @bind="description" rows="3" maxlength="2000"></textarea>
+            </div>
+            <div class="pm-row" style="align-items: flex-start; gap: 16px">
+                <div class="pm-field" style="width: 120px">
+                    <label for="pm-ws-icon">Icon</label>
+                    <input id="pm-ws-icon" class="pm-input" @bind="icon" maxlength="4" placeholder="e.g. 🚀" />
+                    <span class="pm-small pm-muted">An emoji or 1–2 letters.</span>
+                </div>
+                <div class="pm-field" style="flex: 1; min-width: 220px">
+                    <span class="pm-label-text">Color</span>
+                    <ColorPicker @bind-Value="color" Label="Workspace color" />
+                </div>
+            </div>
+            <div class="pm-modal-foot">
+                <button type="button" class="pm-btn" @onclick="OnClose">Cancel</button>
+                <button type="submit" class="pm-btn pm-btn-primary" disabled="@string.IsNullOrWhiteSpace(name)">@(Workspace is null ? "Create" : "Save")</button>
+            </div>
+        </form>
+    </ChildContent>
+</Modal>
+
+@code {
+    private string name = "";
+    private string description = "";
+    private string icon = "";
+    private string? color = "blue";
+
+    [Parameter] public Workspace? Workspace { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        if (Workspace is not null)
+        {
+            name = Workspace.Name;
+            description = Workspace.Description;
+            icon = Workspace.Icon;
+            color = Workspace.Color;
+        }
+    }
+
+    protected override void OnStoreChanged() { }
+
+    private async Task Save()
+    {
+        if (string.IsNullOrWhiteSpace(name)) return;
+        if (Workspace is null)
+        {
+            var created = Workspaces.Create(name, description, icon, color ?? "blue");
+            await OnClose.InvokeAsync();
+            Nav.NavigateTo($"projects/w/{created.Id}");
+        }
+        else
+        {
+            Workspaces.Update(Workspace, name, description, icon, color ?? "blue");
+            await OnClose.InvokeAsync();
+        }
+    }
+}

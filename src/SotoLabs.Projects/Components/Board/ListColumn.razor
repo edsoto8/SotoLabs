@@ -1,0 +1,260 @@
+@* One list (column). Re-rendered by KanbanView; card tiles skip rendering when unchanged. *@
+@inject ListService Lists
+@inject CardService Cards
+@inject ProjectStore Store
+@inject UiState Ui
+@inject ProjectsApp App
+@inject ProjectsJs Js
+@{
+    var over = List.WipLimit is > 0 && TotalActive > List.WipLimit;
+}
+<section class="pm-list @(List.IsCollapsed ? "pm-list-collapsed" : "") @(over ? "pm-over-limit" : "")" data-list-id="@List.Id" aria-label="@List.Name list, @CountText">
+    <header class="pm-list-head" data-list-handle tabindex="-1" @onclick="ExpandIfCollapsed">
+        @if (List.IsCollapsed)
+        {
+            <button class="pm-btn pm-btn-subtle pm-btn-sm pm-icon-btn" title="Expand list" aria-label="Expand @List.Name" @onclick="Toggle" @onclick:stopPropagation><Icon Name="expand" Size="14" /></button>
+            <span class="pm-list-title">@List.Name</span>
+            <span class="pm-list-count @(over ? "pm-over" : "")">@CountText</span>
+        }
+        else
+        {
+            <InlineText @ref="titleEditor" Value="@List.Name" OnSave="Rename" ButtonClass="pm-list-title" InputClass="pm-list-title-input" AriaLabel="List name" Tooltip="Rename list" MaxLength="200" />
+            <span class="pm-list-count @(over ? "pm-over" : "")" title="@(List.WipLimit is > 0 ? $"Work-in-progress limit {List.WipLimit}" : "Cards in this list")">@CountText</span>
+            <Popover ButtonClass="pm-btn pm-btn-subtle pm-btn-sm pm-icon-btn" AlignRight="false" Title="List actions" AriaLabel="@($"Actions for {List.Name}")" Tooltip="List actions">
+                <Button><Icon Name="more" Size="14" /></Button>
+                <ChildContent Context="pop">
+                    @if (menuPage == "main")
+                    {
+                        <button class="pm-menu-item" @onclick="async () => { await pop.Close(); await OnComposer.InvokeAsync(List.Id); }"><Icon Name="plus" /> Add card <kbd style="margin-left:auto">N</kbd></button>
+                        <button class="pm-menu-item" @onclick="async () => { await pop.Close(); Copy(); }"><Icon Name="copy" /> Copy list</button>
+                        <button class="pm-menu-item" @onclick='() => menuPage = "move"'><Icon Name="move" /> Move list…</button>
+                        <button class="pm-menu-item" @onclick='() => menuPage = "moveCards"'><Icon Name="move" /> Move all cards in this list…</button>
+                        <button class="pm-menu-item" @onclick='() => menuPage = "sort"'><Icon Name="sort" /> Sort by…</button>
+                        <button class="pm-menu-item" @onclick='() => { wip = List.WipLimit?.ToString(CultureInfo.InvariantCulture) ?? ""; menuPage = "wip"; }'><Icon Name="flag" /> Work-in-progress limit…</button>
+                        <button class="pm-menu-item" @onclick="async () => { await pop.Close(); Toggle(); }"><Icon Name="collapse" /> Collapse list</button>
+                        <div class="pm-menu-sep"></div>
+                        <button class="pm-menu-item" @onclick="async () => { await pop.Close(); ArchiveCards(); }"><Icon Name="archive" /> Archive all cards in this list</button>
+                        <button class="pm-menu-item" @onclick="async () => { await pop.Close(); Archive(); }"><Icon Name="archive" /> Archive this list</button>
+                        <button class="pm-menu-item pm-danger" @onclick="async () => { await pop.Close(); await Delete(); }"><Icon Name="trash" /> Delete list…</button>
+                    }
+                    else if (menuPage == "move")
+                    {
+                        <button class="pm-menu-item" @onclick='() => menuPage = "main"'><Icon Name="chevron-left" /> Back</button>
+                        <div class="pm-field"><label>Board</label>
+                            <select class="pm-select" @bind="moveBoardId">
+                                @foreach (var b in Store.Boards.Values.Where(b => !b.IsArchived).OrderBy(b => b.Name))
+                                {
+                                    <option value="@b.Id">@b.Name@(b.Id == Board.Id ? " (current)" : "")</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="pm-field"><label>Position</label>
+                            <select class="pm-select" @bind="movePosition">
+                                @{ var count = Store.ActiveListsOf(moveBoardId ?? Board.Id).Count(l => l.Id != List.Id); }
+                                @for (var i = 0; i <= count; i++) { <option value="@i">@(i + 1)</option> }
+                            </select>
+                        </div>
+                        <button class="pm-btn pm-btn-primary" @onclick="async () => { await pop.Close(); MoveList(); }">Move</button>
+                    }
+                    else if (menuPage == "moveCards")
+                    {
+                        <button class="pm-menu-item" @onclick='() => menuPage = "main"'><Icon Name="chevron-left" /> Back</button>
+                        @foreach (var target in Store.ActiveListsOf(Board.Id))
+                        {
+                            <button class="pm-menu-item" disabled="@(target.Id == List.Id)" @onclick="async () => { await pop.Close(); MoveAllTo(target); }">@target.Name@(target.Id == List.Id ? " (current)" : "")</button>
+                        }
+                    }
+                    else if (menuPage == "sort")
+                    {
+                        <button class="pm-menu-item" @onclick='() => menuPage = "main"'><Icon Name="chevron-left" /> Back</button>
+                        <p class="pm-small pm-muted" style="margin: 4px 10px">Sorting reorders the cards once. New cards keep their manual position.</p>
+                        @foreach (var (sort, label) in Sorts)
+                        {
+                            <button class="pm-menu-item" @onclick="async () => { await pop.Close(); Sort(sort); }">@label</button>
+                        }
+                    }
+                    else if (menuPage == "wip")
+                    {
+                        <button class="pm-menu-item" @onclick='() => menuPage = "main"'><Icon Name="chevron-left" /> Back</button>
+                        <div class="pm-field"><label for="@($"wip-{List.Id}")">Maximum cards (empty for no limit)</label>
+                            <input id="@($"wip-{List.Id}")" class="pm-input" type="number" min="0" max="999" @bind="wip" /></div>
+                        <button class="pm-btn pm-btn-primary" @onclick="async () => { await pop.Close(); SaveWip(); }">Save</button>
+                    }
+                </ChildContent>
+            </Popover>
+        }
+    </header>
+    <div class="pm-cards" data-list-cards data-list-id="@List.Id" role="list">
+        @if (!List.IsCollapsed)
+        {
+            @for (var i = 0; i < Math.Min(VisibleCards.Count, RenderLimit); i++)
+            {
+                var card = VisibleCards[i];
+                <CardTile @key="card.Id" Card="card" Board="Board" Now="Now" OnOpen="OnOpenCard" OnToggleComplete="OnToggleComplete" OnContext="OnContext" />
+            }
+            @if (VisibleCards.Count > RenderLimit)
+            {
+                <div class="pm-cards-more"><button class="pm-btn pm-btn-sm pm-btn-subtle" @onclick="() => OnShowMore.InvokeAsync(List.Id)">Show @(Math.Min(100, VisibleCards.Count - RenderLimit)) more of @(VisibleCards.Count - RenderLimit) cards</button></div>
+            }
+            @if (ComposerOpen)
+            {
+                <form class="pm-composer" @onsubmit="AddCard" @onsubmit:preventDefault>
+                    <textarea data-enter-commits data-escape-local id="@($"composer-{List.Id}")" class="pm-textarea" placeholder="Enter a title for this card…" @bind="newTitle" @bind:event="oninput"
+                              @onkeydown="ComposerKey" @onkeydown:stopPropagation aria-label="New card title" maxlength="500"></textarea>
+                    <div class="pm-row" style="margin-top: 6px">
+                        <button type="submit" class="pm-btn pm-btn-primary pm-btn-sm">Add card</button>
+                        <button type="button" class="pm-btn pm-btn-subtle pm-btn-sm pm-icon-btn" aria-label="Cancel" @onclick="() => OnComposer.InvokeAsync(null)"><Icon Name="x" /></button>
+                    </div>
+                </form>
+            }
+        }
+    </div>
+    @if (!List.IsCollapsed && !ComposerOpen)
+    {
+        <div class="pm-list-foot">
+            <button class="pm-btn pm-add-card-btn" @onclick="() => OnComposer.InvokeAsync(List.Id)"><Icon Name="plus" /> Add a card</button>
+        </div>
+    }
+</section>
+
+@code {
+    private InlineText? titleEditor;
+    private string newTitle = "";
+    private string menuPage = "main";
+    private string? moveBoardId;
+    private int movePosition;
+    private string wip = "";
+    private bool focusComposer;
+
+    private static readonly (CardSort, string)[] Sorts =
+    [
+        (CardSort.TitleAscending, "Title (A–Z)"),
+        (CardSort.PriorityDescending, "Priority (highest first)"),
+        (CardSort.DueDateAscending, "Due date (soonest first)"),
+        (CardSort.CreatedNewest, "Date created (newest first)"),
+        (CardSort.CreatedOldest, "Date created (oldest first)"),
+        (CardSort.UpdatedNewest, "Recently updated"),
+    ];
+
+    [Parameter, EditorRequired] public BoardList List { get; set; } = null!;
+    [Parameter, EditorRequired] public Board Board { get; set; } = null!;
+    [Parameter, EditorRequired] public IReadOnlyList<TaskCard> VisibleCards { get; set; } = [];
+    [Parameter] public int TotalActive { get; set; }
+    [Parameter] public bool Filtering { get; set; }
+    [Parameter] public DateTimeOffset Now { get; set; }
+    [Parameter] public int RenderLimit { get; set; } = 100;
+    [Parameter] public bool ComposerOpen { get; set; }
+    [Parameter] public EventCallback<TaskCard> OnOpenCard { get; set; }
+    [Parameter] public EventCallback<TaskCard> OnToggleComplete { get; set; }
+    [Parameter] public EventCallback<(TaskCard Card, double X, double Y)> OnContext { get; set; }
+    [Parameter] public EventCallback<string?> OnComposer { get; set; }
+    [Parameter] public EventCallback<string> OnShowMore { get; set; }
+
+    private string CountText => (Filtering ? $"{VisibleCards.Count} of {TotalActive}" : TotalActive.ToString(CultureInfo.InvariantCulture))
+        + (List.WipLimit is > 0 ? $" / {List.WipLimit}" : "");
+
+    protected override void OnParametersSet()
+    {
+        moveBoardId ??= Board.Id;
+        if (!ComposerOpen) newTitle = "";
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (ComposerOpen && !composerWasOpen) focusComposer = true;
+        composerWasOpen = ComposerOpen;
+        if (focusComposer)
+        {
+            focusComposer = false;
+            await Js.Focus($"#composer-{List.Id}");
+            await Js.Call("scrollIntoView", $"#composer-{List.Id}");
+        }
+    }
+
+    private bool composerWasOpen;
+
+    private void ExpandIfCollapsed()
+    {
+        if (List.IsCollapsed) Toggle();
+    }
+
+    private void Rename(string name) => Lists.Rename(List, name);
+
+    private void Toggle() => Lists.ToggleCollapsed(List);
+
+    private async Task AddCard()
+    {
+        var title = newTitle.Trim();
+        if (title.Length == 0) return;
+        Cards.Create(List.Id, title);
+        newTitle = "";
+        focusComposer = true;
+        await Js.Call("scrollIntoView", $"#composer-{List.Id}");
+    }
+
+    private async Task ComposerKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && !e.ShiftKey)
+        {
+            await AddCard();
+        }
+        else if (e.Key == "Escape") await OnComposer.InvokeAsync(null);
+    }
+
+    private void Copy()
+    {
+        var copy = Lists.Duplicate(List);
+        App.ToastWithUndo($"Copied list as “{copy.Name}”.");
+    }
+
+    private void MoveList()
+    {
+        menuPage = "main";
+        if (moveBoardId is null || moveBoardId == Board.Id) Lists.Move(List, movePosition);
+        else
+        {
+            Lists.MoveToBoard(List, moveBoardId, movePosition);
+            App.ToastWithUndo($"Moved “{List.Name}” to {Store.FindBoard(moveBoardId)?.Name}.");
+        }
+    }
+
+    private void MoveAllTo(BoardList target)
+    {
+        menuPage = "main";
+        var count = Lists.MoveAllCards(List, target.Id);
+        if (count > 0) App.ToastWithUndo($"Moved {count} card{(count == 1 ? "" : "s")} to {target.Name}.");
+    }
+
+    private void Sort(CardSort sort)
+    {
+        menuPage = "main";
+        Lists.SortCards(List, sort);
+        App.ToastWithUndo("Cards sorted.");
+    }
+
+    private void SaveWip()
+    {
+        menuPage = "main";
+        Lists.SetWipLimit(List, int.TryParse(wip, NumberStyles.Integer, CultureInfo.InvariantCulture, out var limit) ? limit : null);
+    }
+
+    private void ArchiveCards()
+    {
+        var count = Lists.ArchiveAllCards(List);
+        if (count > 0) App.ToastWithUndo($"Archived {count} card{(count == 1 ? "" : "s")}.");
+    }
+
+    private void Archive()
+    {
+        Lists.Archive(List);
+        App.ToastWithUndo($"Archived list “{List.Name}”.");
+    }
+
+    private async Task Delete()
+    {
+        var count = Store.CardsIn(List.Id).Count;
+        if (!await Ui.ConfirmAsync("Delete list?", $"“{List.Name}” and its {count} card{(count == 1 ? "" : "s")} (archived ones included) will be permanently deleted.\nTip: archiving keeps them recoverable.", "Delete list")) return;
+        Lists.Delete(List);
+        App.ToastWithUndo($"Deleted list “{List.Name}”.");
+    }
+}

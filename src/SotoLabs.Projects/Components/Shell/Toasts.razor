@@ -1,0 +1,25 @@
+@inherits ProjectsComponent
+
+<div class="pm-toasts" role="status" aria-live="polite">
+    @foreach (var toast in Ui.Toasts)
+    {
+        <div class="pm-toast pm-toast-@toast.Kind" @key="toast.Id">
+            <span class="pm-toast-msg">@toast.Message</span>
+            @if (toast.ActionLabel is not null && toast.Action is not null)
+            {
+                <button @onclick="() => Run(toast)">@toast.ActionLabel</button>
+            }
+            <button aria-label="Dismiss" title="Dismiss" @onclick="() => Ui.DismissToast(toast.Id)"><Icon Name="x" Size="14" /></button>
+        </div>
+    }
+</div>
+
+@code {
+    protected override void OnStoreChanged() { }
+
+    private async Task Run(Toast toast)
+    {
+        Ui.DismissToast(toast.Id);
+        if (toast.Action is not null) await toast.Action();
+    }
+}

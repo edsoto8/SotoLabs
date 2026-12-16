@@ -1,0 +1,116 @@
+@inherits ProjectsComponent
+
+<Modal Title="Search" OnClose="Close" Class="pm-search-modal" FocusSelector="#pm-search-input">
+    <HeaderContent>
+        <h2 class="pm-sr-only">Search</h2>
+        <input data-escape-local id="pm-search-input" class="pm-input pm-search-input" placeholder="Search boards, cards, checklists, comments…" autocomplete="off"
+               value="@query" @oninput="OnInput" @onkeydown="OnKey" @onkeydown:stopPropagation aria-label="Search" aria-controls="pm-search-results" role="combobox" aria-expanded="true" />
+    </HeaderContent>
+    <ChildContent>
+        <div class="pm-row" style="padding: 6px 14px 0">
+            <label class="pm-check pm-small"><input type="checkbox" checked="@includeArchived" @onchange="ToggleArchived" /> Include archived</label>
+            <span class="pm-spacer"></span>
+            @if (query.Trim().Length > 0)
+            {
+                <span class="pm-small pm-muted" aria-live="polite">@results.Count result@(results.Count == 1 ? "" : "s")@(results.Count >= Limit ? "+" : "")</span>
+            }
+        </div>
+        <div class="pm-search-results" id="pm-search-results" role="listbox">
+            @if (query.Trim().Length == 0)
+            {
+                <p class="pm-muted" style="padding: 10px">Type to search across every workspace and board. Use <kbd>#12</kbd> to find card 12.</p>
+            }
+            else if (results.Count == 0)
+            {
+                <p class="pm-muted" style="padding: 10px">No matches.</p>
+            }
+            @for (var i = 0; i < results.Count; i++)
+            {
+                var result = results[i];
+                var index = i;
+                <button class="pm-search-result @(index == active ? "pm-active" : "")" role="option" aria-selected="@(index == active ? "true" : "false")" @onclick="() => Go(result)">
+                    <span class="pm-search-kind">@result.Kind@(result.IsArchived ? " · archived" : "")</span>
+                    <span><strong>@result.Title</strong></span>
+                    @if (result.Context.Length > 0) { <small>@result.Context</small> }
+                    @if (result.Snippet is not null) { <small>@result.Snippet</small> }
+                </button>
+            }
+        </div>
+    </ChildContent>
+</Modal>
+
+@code {
+    private const int Limit = 60;
+    private string query = "";
+    private bool includeArchived;
+    private IReadOnlyList<SearchResult> results = [];
+    private int active;
+    private CancellationTokenSource? debounce;
+
+    protected override void OnStoreChanged() { }
+
+    private async Task OnInput(ChangeEventArgs e)
+    {
+        query = e.Value?.ToString() ?? "";
+        debounce?.Cancel();
+        debounce = new CancellationTokenSource();
+        try
+        {
+            await Task.Delay(150, debounce.Token);
+            Run();
+        }
+        catch (TaskCanceledException)
+        {
+        }
+    }
+
+    private void Run()
+    {
+        results = SearchService.Search(Store, query, Limit, includeArchived);
+        active = 0;
+    }
+
+    private void ToggleArchived()
+    {
+        includeArchived = !includeArchived;
+        Run();
+    }
+
+    private void OnKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "ArrowDown" && results.Count > 0) active = (active + 1) % results.Count;
+        else if (e.Key == "ArrowUp" && results.Count > 0) active = (active - 1 + results.Count) % results.Count;
+        else if (e.Key == "Enter")
+        {
+            debounce?.Cancel();
+            Run();
+            if (results.Count > 0) Go(results[Math.Clamp(active, 0, results.Count - 1)]);
+        }
+        else if (e.Key == "Escape") Close();
+    }
+
+    private void Go(SearchResult result)
+    {
+        Close();
+        switch (result.Kind)
+        {
+            case SearchResultKind.Workspace:
+                Nav.NavigateTo($"projects/w/{result.Id}");
+                break;
+            case SearchResultKind.Board:
+                Nav.NavigateTo(result.IsArchived ? "projects/archive" : $"projects/b/{result.Id}");
+                break;
+            case SearchResultKind.Card:
+                if (result.IsArchived && Store.FindBoard(result.BoardId) is { IsArchived: true }) { Nav.NavigateTo("projects/archive"); break; }
+                Nav.NavigateTo($"projects/b/{result.BoardId}?card={result.Id}");
+                Ui.OpenCard(result.Id);
+                break;
+        }
+    }
+
+    private void Close()
+    {
+        Ui.SearchOpen = false;
+        Ui.Notify();
+    }
+}

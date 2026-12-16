@@ -1,0 +1,125 @@
+@inherits ProjectsComponent
+@using SotoLabs.Projects.Core.ImportExport
+
+<Modal Title="Import cards from CSV" OnClose="OnClose" Class="pm-modal-xl">
+    @if (rows is null)
+    {
+        <p>Choose a CSV file. You'll map its columns to card fields before anything is imported. Quoted fields, commas, line breaks inside values and Unicode are supported.</p>
+        <input type="file" accept=".csv,text/csv,.txt" @ref="fileInput" @onchange="Load" aria-label="Choose a CSV file" />
+        @if (error is not null) { <p class="pm-error-text">@error</p> }
+    }
+    else
+    {
+        <p class="pm-small pm-muted">@fileName · @(rows.Count - (mapping.HasHeader ? 1 : 0)) data rows · @header.Length columns</p>
+        <label class="pm-check" style="margin-bottom: 10px"><input type="checkbox" checked="@mapping.HasHeader" @onchange="ToggleHeader" /> The first row contains column names</label>
+        <div class="pm-fields-grid">
+            @foreach (var (label, get, set) in Targets)
+            {
+                <div class="pm-field"><label>@label</label>
+                    <select class="pm-select" value="@get(mapping)" @onchange='e => set(mapping, int.Parse(e.Value?.ToString() ?? "-1", CultureInfo.InvariantCulture))'>
+                        <option value="-1">(not imported)</option>
+                        @for (var i = 0; i < header.Length; i++) { <option value="@i">@header[i]</option> }
+                    </select></div>
+            }
+            <div class="pm-field"><label>Cards without a list column go to</label>
+                <select class="pm-select" @bind="defaultListId">@foreach (var l in Store.ActiveListsOf(Board.Id)) { <option value="@l.Id">@l.Name</option> }</select></div>
+        </div>
+        <h3 style="margin: 10px 0 6px">Preview</h3>
+        <div class="pm-table-wrap" style="max-height: 240px">
+            <table class="pm-table">
+                <thead><tr><th>Title</th><th>List</th><th>Labels</th><th>Priority</th><th>Start</th><th>Due</th><th>Complete</th></tr></thead>
+                <tbody>
+                    @foreach (var row in rows.Skip(mapping.HasHeader ? 1 : 0).Take(8))
+                    {
+                        <tr><td>@Cell(row, mapping.Title)</td><td>@Cell(row, mapping.List)</td><td>@Cell(row, mapping.Labels)</td><td>@Cell(row, mapping.Priority)</td>
+                            <td>@Cell(row, mapping.StartDate)</td><td>@Cell(row, mapping.DueDate) @Cell(row, mapping.DueTime)</td><td>@Cell(row, mapping.Complete)</td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <p class="pm-small pm-muted">New lists and labels are created for names that don't exist yet. Rows without a title are skipped. The import is one step you can undo.</p>
+        @if (error is not null) { <p class="pm-error-text">@error</p> }
+        <div class="pm-modal-foot">
+            <button class="pm-btn" @onclick="() => rows = null">Choose another file</button>
+            <button class="pm-btn pm-btn-primary" disabled="@(!mapping.IsValid)" @onclick="Import">Import cards</button>
+        </div>
+    }
+</Modal>
+
+@code {
+    private ElementReference fileInput;
+    private List<string[]>? rows;
+    private string[] header = [];
+    private CsvMapping mapping = new();
+    private string? defaultListId;
+    private string fileName = "";
+    private string? error;
+
+    private static readonly (string, Func<CsvMapping, int>, Action<CsvMapping, int>)[] Targets =
+    [
+        ("Title (required)", m => m.Title, (m, v) => m.Title = v),
+        ("Description", m => m.Description, (m, v) => m.Description = v),
+        ("List", m => m.List, (m, v) => m.List = v),
+        ("Labels", m => m.Labels, (m, v) => m.Labels = v),
+        ("Priority", m => m.Priority, (m, v) => m.Priority = v),
+        ("Start date", m => m.StartDate, (m, v) => m.StartDate = v),
+        ("Due date", m => m.DueDate, (m, v) => m.DueDate = v),
+        ("Due time", m => m.DueTime, (m, v) => m.DueTime = v),
+        ("Complete", m => m.Complete, (m, v) => m.Complete = v),
+    ];
+
+    [Parameter, EditorRequired] public Board Board { get; set; } = null!;
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        defaultListId = Store.ActiveListsOf(Board.Id).FirstOrDefault()?.Id;
+    }
+
+    protected override void OnStoreChanged() { }
+
+    private static string Cell(string[] row, int index) => index >= 0 && index < row.Length ? row[index] : "";
+
+    private async Task Load()
+    {
+        error = null;
+        var json = await Js.ReadInputText(fileInput);
+        if (json is null) return;
+        var picked = System.Text.Json.JsonSerializer.Deserialize(json, InteropJsonContext.Default.PickedText)!;
+        var parsed = Csv.Parse(picked.Text);
+        if (parsed.Count == 0) { error = "The file is empty."; return; }
+        fileName = picked.Name;
+        rows = parsed;
+        var width = parsed.Max(r => r.Length);
+        header = Enumerable.Range(0, width).Select(i => i < parsed[0].Length && parsed[0][i].Trim().Length > 0 ? parsed[0][i] : $"Column {i + 1}").ToArray();
+        mapping = CsvMapping.Guess(parsed[0]);
+        if (!mapping.IsValid)
+        {
+            mapping.HasHeader = mapping.Title >= 0;
+            if (mapping.Title < 0) mapping.Title = 0;
+        }
+    }
+
+    private void ToggleHeader()
+    {
+        mapping.HasHeader = !mapping.HasHeader;
+        if (!mapping.HasHeader) header = Enumerable.Range(0, header.Length).Select(i => $"Column {i + 1}").ToArray();
+        else if (rows is not null) header = Enumerable.Range(0, header.Length).Select(i => i < rows[0].Length && rows[0][i].Trim().Length > 0 ? rows[0][i] : $"Column {i + 1}").ToArray();
+    }
+
+    private async Task Import()
+    {
+        if (rows is null || defaultListId is null) { error = "Add a list to the board first."; return; }
+        try
+        {
+            var result = CsvImport.Import(Store, Board.Id, rows, mapping, defaultListId);
+            App.ToastWithUndo($"Imported {result.Created} card{(result.Created == 1 ? "" : "s")}" + (result.Skipped > 0 ? $", skipped {result.Skipped} row(s) without a title." : "."));
+            await OnClose.InvokeAsync();
+        }
+        catch (ArgumentException ex)
+        {
+            error = ex.Message;
+        }
+    }
+}

@@ -1,0 +1,96 @@
+@inherits ProjectsComponent
+
+@if (Ui.MobileSidebarOpen)
+{
+    <div class="pm-drawer-backdrop" @onclick="() => Ui.SetMobileSidebar(false)"></div>
+}
+<nav class="pm-sidebar @(Ui.Preferences.SidebarCollapsed ? "pm-collapsed" : "") @(Ui.MobileSidebarOpen ? "pm-drawer-open" : "")" aria-label="Workspaces">
+    <div class="pm-sidebar-toggle-wrap">
+        <button class="pm-btn pm-btn-subtle pm-btn-sm pm-icon-btn pm-sidebar-toggle" @onclick="Ui.ToggleSidebarAsync"
+                aria-expanded="@(Ui.Preferences.SidebarCollapsed ? "false" : "true")"
+                title="@(Ui.Preferences.SidebarCollapsed ? "Show sidebar" : "Hide sidebar")" aria-label="@(Ui.Preferences.SidebarCollapsed ? "Show sidebar" : "Hide sidebar")">
+            <Icon Name="@(Ui.Preferences.SidebarCollapsed ? "expand" : "collapse")" Size="14" />
+        </button>
+    </div>
+    <div class="pm-sidebar-scroll">
+        <NavLink class="pm-nav-link" href="projects" Match="NavLinkMatch.All"><Icon Name="board" /> <span class="pm-nav-text">Boards</span></NavLink>
+        <NavLink class="pm-nav-link" href="projects/archive"><Icon Name="archive" /> <span class="pm-nav-text">Archive</span></NavLink>
+        <NavLink class="pm-nav-link" href="projects/settings"><Icon Name="settings" /> <span class="pm-nav-text">Settings &amp; data</span></NavLink>
+
+        @if (starred.Count > 0)
+        {
+            <div class="pm-nav-section">Starred</div>
+            @foreach (var board in starred)
+            {
+                <NavLink class="pm-nav-link" href="@($"projects/b/{board.Id}")">
+                    <span class="pm-board-swatch pm-bg-@Palette.OrDefault(board.BackgroundColor)" aria-hidden="true"></span>
+                    <span class="pm-nav-text">@board.Name</span>
+                </NavLink>
+            }
+        }
+
+        <div class="pm-nav-section">Workspaces
+            <button class="pm-btn pm-btn-subtle pm-btn-sm pm-icon-btn" title="Create workspace" aria-label="Create workspace" @onclick="() => creating = true"><Icon Name="plus" Size="14" /></button>
+        </div>
+        @foreach (var workspace in workspaces)
+        {
+            <div class="pm-ws-group">
+                <NavLink class="pm-nav-link" href="@($"projects/w/{workspace.Id}")">
+                    <WorkspaceAvatar Workspace="workspace" />
+                    <span class="pm-nav-text">@workspace.Name</span>
+                </NavLink>
+                <div class="pm-nav-boards">
+                    @foreach (var board in Store.BoardsIn(workspace.Id).Where(b => !b.IsArchived))
+                    {
+                        <NavLink class="pm-nav-link" href="@($"projects/b/{board.Id}")">
+                            <span class="pm-board-swatch pm-bg-@Palette.OrDefault(board.BackgroundColor)" aria-hidden="true"></span>
+                            <span class="pm-nav-text">@board.Name</span>
+                        </NavLink>
+                    }
+                </div>
+            </div>
+        }
+    </div>
+</nav>
+
+@if (creating)
+{
+    <WorkspaceDialog OnClose="() => creating = false" />
+}
+
+@code {
+    private bool creating;
+    private List<Workspace> workspaces = [];
+    private List<Board> starred = [];
+
+    protected override void OnParametersSet() => Load();
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        Nav.LocationChanged += CloseDrawer;
+    }
+
+    // Following a link in the mobile drawer closes it.
+    private void CloseDrawer(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e) =>
+        InvokeAsync(() => Ui.SetMobileSidebar(false));
+
+    public override void Dispose()
+    {
+        Nav.LocationChanged -= CloseDrawer;
+        base.Dispose();
+    }
+
+    protected override void OnStoreChanged()
+    {
+        InvokeAsync(() => { Load(); StateHasChanged(); });
+    }
+
+    private void Load()
+    {
+        workspaces = Store.OrderedWorkspaces().Where(w => !w.IsArchived).ToList();
+        starred = Store.Boards.Values
+            .Where(b => b.IsFavorite && !b.IsArchived && Store.FindWorkspace(b.WorkspaceId) is { IsArchived: false })
+            .OrderBy(b => b.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+    }
+}

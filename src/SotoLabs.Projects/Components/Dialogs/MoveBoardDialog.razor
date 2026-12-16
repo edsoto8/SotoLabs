@@ -1,0 +1,35 @@
+@inherits ProjectsComponent
+
+<Modal Title="Move board" OnClose="OnClose">
+    <div class="pm-field"><label for="pm-mb-ws">Workspace</label>
+        <select id="pm-mb-ws" class="pm-select" @bind="workspaceId">
+            @foreach (var w in Store.OrderedWorkspaces().Where(w => !w.IsArchived)) { <option value="@w.Id">@w.Name@(w.Id == Board.WorkspaceId ? " (current)" : "")</option> }
+        </select></div>
+    <div class="pm-modal-foot">
+        <button class="pm-btn" @onclick="OnClose">Cancel</button>
+        <button class="pm-btn pm-btn-primary" @onclick="Move" disabled="@(workspaceId == Board.WorkspaceId)">Move</button>
+    </div>
+</Modal>
+
+@code {
+    private string? workspaceId;
+
+    [Parameter, EditorRequired] public Board Board { get; set; } = null!;
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        workspaceId = Board.WorkspaceId;
+    }
+
+    protected override void OnStoreChanged() { }
+
+    private async Task Move()
+    {
+        if (workspaceId is null) return;
+        Boards.MoveToWorkspace(Board, workspaceId);
+        App.ToastWithUndo($"Moved to {Store.FindWorkspace(workspaceId)?.Name}.");
+        await OnClose.InvokeAsync();
+    }
+}

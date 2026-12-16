@@ -1,0 +1,101 @@
+@* Move or copy a card to any board, list and position. *@
+@inherits ProjectsComponent
+
+<Modal Title="@(Copy ? "Copy card" : "Move card")" OnClose="OnClose" FocusSelector="#pm-mc-board">
+    <ChildContent>
+        @if (Copy)
+        {
+            <div class="pm-field"><label for="pm-mc-title">Title</label><input id="pm-mc-title" class="pm-input" @bind="title" maxlength="500" /></div>
+        }
+        <div class="pm-field">
+            <label for="pm-mc-board">Board</label>
+            <select id="pm-mc-board" class="pm-select" value="@boardId" @onchange="BoardChanged">
+                @foreach (var w in Store.OrderedWorkspaces().Where(w => !w.IsArchived))
+                {
+                    <optgroup label="@w.Name">
+                        @foreach (var b in Store.BoardsIn(w.Id).Where(b => !b.IsArchived || b.Id == Card.BoardId)) { <option value="@b.Id">@b.Name</option> }
+                    </optgroup>
+                }
+            </select>
+        </div>
+        <div class="pm-row" style="flex-wrap: nowrap; align-items: flex-end">
+            <div class="pm-field" style="flex: 1">
+                <label for="pm-mc-list">List</label>
+                <select id="pm-mc-list" class="pm-select" value="@listId" @onchange="ListChanged">
+                    @foreach (var l in Store.ActiveListsOf(boardId)) { <option value="@l.Id">@l.Name</option> }
+                </select>
+            </div>
+            <div class="pm-field">
+                <label for="pm-mc-pos">Position</label>
+                <select id="pm-mc-pos" class="pm-select" @bind="position">
+                    @for (var i = 0; i <= PositionCount; i++) { var n = i; <option value="@n">@(n + 1)@(n == PositionCount ? " (bottom)" : n == 0 ? " (top)" : "")</option> }
+                </select>
+            </div>
+        </div>
+        @if (boardId != Card.BoardId)
+        {
+            <p class="pm-small pm-muted">Labels are matched by name and color on the destination board (missing ones are created). Custom field values are kept where a field with the same name and type exists.</p>
+        }
+        @if (Store.ActiveListsOf(boardId).Count == 0) { <p class="pm-error-text">That board has no lists.</p> }
+    </ChildContent>
+    <Footer>
+        <button class="pm-btn" @onclick="OnClose">Cancel</button>
+        <button class="pm-btn pm-btn-primary" disabled="@(listId is null)" @onclick="Submit">@(Copy ? "Copy" : "Move")</button>
+    </Footer>
+</Modal>
+
+@code {
+    private string boardId = "";
+    private string? listId;
+    private int position;
+    private string title = "";
+
+    [Parameter, EditorRequired] public TaskCard Card { get; set; } = null!;
+    [Parameter] public bool Copy { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        boardId = Card.BoardId;
+        listId = Card.ListId;
+        title = Card.Title;
+        var index = Cards.IndexOf(Card);
+        position = index < 0 ? PositionCount : (Copy ? index + 1 : index);
+    }
+
+    /// <summary>Number of other cards in the chosen list (positions are 0..count).</summary>
+    private int PositionCount => listId is null ? 0 : Store.ActiveCardsIn(listId).Count(c => Copy || c.Id != Card.Id);
+
+    private void BoardChanged(ChangeEventArgs e)
+    {
+        boardId = e.Value?.ToString() ?? Card.BoardId;
+        listId = Store.ActiveListsOf(boardId).FirstOrDefault()?.Id;
+        position = PositionCount;
+    }
+
+    private void ListChanged(ChangeEventArgs e)
+    {
+        listId = e.Value?.ToString();
+        position = listId == Card.ListId && !Copy ? Math.Max(0, Cards.IndexOf(Card)) : PositionCount;
+    }
+
+    private async Task Submit()
+    {
+        if (listId is null) return;
+        var ok = Try(() =>
+        {
+            if (Copy)
+            {
+                Cards.CopyTo(Card, listId, position, title);
+                App.ToastWithUndo($"Copied to {Store.FindList(listId)?.Name}.");
+            }
+            else
+            {
+                Cards.Move(Card, listId, position);
+                App.ToastWithUndo($"Moved to {Store.FindList(listId)?.Name}.");
+            }
+        });
+        if (ok) await OnClose.InvokeAsync();
+    }
+}
