@@ -652,8 +652,12 @@ public partial class ExplorerPage
             Path = loc.Path,
             Type = BookmarkType.Folder,
             Icon = "star",
+            // Folder favourites take the next free Alt+1…9 slot (unpinned once all nine are used).
+            Pinned = true,
         });
-        Toast(Bookmarks.LastSaveFailed ? $"Bookmarked “{b.Name}” for this session (browser storage unavailable)." : $"Bookmarked “{b.Name}”. Press {ShortcutFor("bookmark.toggle")} again to edit it.",
+        var slot = Bookmarks.Pinned.ToList().FindIndex(x => x.Id == b.Id) + 1;
+        var reach = slot > 0 ? $" Open it with {ShortcutFor($"bookmark.pinned{slot}")}." : "";
+        Toast(Bookmarks.LastSaveFailed ? $"Bookmarked “{b.Name}” for this session (browser storage unavailable)." : $"Bookmarked “{b.Name}”.{reach} Press {ShortcutFor("bookmark.toggle")} again to edit it.",
             warn: Bookmarks.LastSaveFailed);
     }
 

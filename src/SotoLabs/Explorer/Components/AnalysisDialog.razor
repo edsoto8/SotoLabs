@@ -63,7 +63,14 @@
                             {
                                 <button type="button" class="sx-link" title="@d.Path" @onclick="() => OnReveal.InvokeAsync(new RevealTarget(d.Path, true))">@d.Name</button>
                             }
-                            <span class="sx-num">@Format.Size(d.Bytes) · @d.Files.ToString("N0") files</span>
+                            @if (!d.IsFilesHere && Run.Exclusions.Contains(d.Name, StringComparer.OrdinalIgnoreCase))
+                            {
+                                <span class="sx-num sx-muted" title="Excluded folders are not read (Settings → Search)">excluded — not counted</span>
+                            }
+                            else
+                            {
+                                <span class="sx-num">@Format.Size(d.Bytes) · @d.Files.ToString("N0") file@(d.Files == 1 ? "" : "s")</span>
+                            }
                         </li>
                     }
                 </ol>
