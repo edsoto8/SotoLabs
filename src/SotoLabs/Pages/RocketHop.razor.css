@@ -1,0 +1,89 @@
+.game {
+    /* Keep the 2:3 game area fully on screen on short laptop displays as well as phones. */
+    width: min(100%, 400px, calc((100vh - 220px) * 2 / 3));
+    min-width: 260px;
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+    outline: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.game:focus-visible {
+    box-shadow: 0 0 0 3px #258cfb, 0 10px 30px rgba(0, 0, 0, 0.3);
+}
+
+.game svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    cursor: pointer;
+    /* Stop taps from zooming or scrolling the page. */
+    touch-action: none;
+}
+
+.game text {
+    text-anchor: middle;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    fill: #fff;
+    paint-order: stroke;
+    stroke: #0a0e23;
+    stroke-linejoin: round;
+}
+
+.game .title {
+    font-size: 46px;
+    font-weight: 800;
+    stroke-width: 8px;
+    fill: #5ef2ff;
+}
+
+.game .hint {
+    font-size: 20px;
+    stroke-width: 5px;
+}
+
+.game .score {
+    font-size: 54px;
+    font-weight: 800;
+    stroke-width: 8px;
+}
+
+.game .panel-title {
+    font-size: 32px;
+    font-weight: 800;
+    fill: #ff8a65;
+    stroke: none;
+}
+
+.game .panel-label {
+    font-size: 16px;
+    fill: #9aa4b8;
+    stroke: none;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+}
+
+.game .panel-value {
+    font-size: 36px;
+    font-weight: 700;
+    stroke: none;
+}
+
+.game .panel-hint {
+    font-size: 15px;
+    fill: #5ef2ff;
+    stroke: none;
+}
+
+.intro,
+.best {
+    max-width: 400px;
+}
+
+.best {
+    margin-top: 0.75rem;
+    color: #6c757d;
+}
