@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Column, DataType, Dataset, SortSpec } from '../../core/types';
+import { sanitizeForSpreadsheet } from '../../core/export';
 import { TYPE_BADGES, TYPE_LABELS } from '../../core/format';
+import { getState } from '../../state/app';
 import { copyText, cx } from '../util';
 import { Icon } from './Icon';
 
@@ -68,8 +70,10 @@ interface Range {
   focus: CellPos;
 }
 
-function tsvField(value: string): string {
-  return /[\t\n\r"]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+/** A value for tab-separated clipboard text; spreadsheet-safe mode neutralises formulas like the exports do. */
+function tsvField(value: string, safe: boolean): string {
+  const text = safe ? sanitizeForSpreadsheet(value) : value;
+  return /[\t\n\r"]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 export function DataGrid(props: DataGridProps) {
@@ -85,8 +89,13 @@ export function DataGrid(props: DataGridProps) {
 
   const columnById = useMemo(() => new Map(dataset.columns.map(c => [c.id, c])), [dataset]);
 
-  // Reset the cell selection when the data or the rows shown change.
-  useEffect(() => setRange(null), [dataset, rows]);
+  // Reset the cell selection when the data, the rows shown or the column layout
+  // change: the range holds positions, which would then point at other cells.
+  const columnKey = columns.map(c => c.id).join('\u0001');
+  useEffect(() => {
+    setRange(null);
+    lastRowClick.current = null;
+  }, [dataset, rows, columnKey]);
   useEffect(() => props.onCellSelection?.(range ? (Math.abs(range.focus.r - range.anchor.r) + 1) * (Math.abs(range.focus.c - range.anchor.c) + 1) : 0), [range]);
 
   useLayoutEffect(() => {
@@ -176,16 +185,17 @@ export function DataGrid(props: DataGridProps) {
   );
 
   const copySelection = () => {
-    const visible = columns.map(c => columnById.get(c.id)!);
-    if (range) {
+    const visible = columns.map(c => columnById.get(c.id)).filter((c): c is Column => c !== undefined);
+    const safe = getState().safeExport;
+    if (range && visible.length && rows.length) {
       const r0 = Math.min(range.anchor.r, range.focus.r);
-      const r1 = Math.max(range.anchor.r, range.focus.r);
+      const r1 = Math.min(rows.length - 1, Math.max(range.anchor.r, range.focus.r));
       const c0 = Math.min(range.anchor.c, range.focus.c);
-      const c1 = Math.max(range.anchor.c, range.focus.c);
+      const c1 = Math.min(visible.length - 1, Math.max(range.anchor.c, range.focus.c));
       const lines: string[] = [];
       for (let r = r0; r <= r1; r++) {
         const cells: string[] = [];
-        for (let c = c0; c <= c1; c++) cells.push(tsvField(visible[c].raw[rows[r]]));
+        for (let c = c0; c <= c1; c++) cells.push(tsvField(visible[c].raw[rows[r]], safe));
         lines.push(cells.join('\t'));
       }
       const count = (r1 - r0 + 1) * (c1 - c0 + 1);
@@ -194,9 +204,9 @@ export function DataGrid(props: DataGridProps) {
     }
     const selected = props.selectedRows;
     if (selected && selected.size > 0) {
-      const lines = [visible.map(c => tsvField(c.name)).join('\t')];
+      const lines = [visible.map(c => tsvField(c.name, safe)).join('\t')];
       for (let i = 0; i < rows.length; i++) {
-        if (selected.has(rows[i])) lines.push(visible.map(c => tsvField(c.raw[rows[i]])).join('\t'));
+        if (selected.has(rows[i])) lines.push(visible.map(c => tsvField(c.raw[rows[i]], safe)).join('\t'));
       }
       void copyText(lines.join('\n'), `Copied ${(lines.length - 1).toLocaleString('en-US')} selected rows.`);
     }

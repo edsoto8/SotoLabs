@@ -1,5 +1,5 @@
 import type { Dataset } from '../core/types';
-import type { QueryResult, SqlTablePayload } from './engine';
+import { mayModify, type QueryResult, type SqlTablePayload } from './engine';
 import type { SqlRequest, SqlResponse } from './sql.worker';
 
 /**
@@ -94,6 +94,11 @@ export function getEngineVersion() {
 export async function query(dataset: Dataset, sql: string, onProgress?: (done: number) => void): Promise<QueryResult> {
   await ensureLoaded(dataset, onProgress);
   const r = await send({ type: 'query', sql, columnNames: dataset.columns.map(c => c.name) });
+  // Changes made with SQL are not kept: reload the table before the next query.
+  if (mayModify(sql) && loadedDataset === dataset) {
+    loadedDataset = null;
+    loadPromise = null;
+  }
   if (!r.ok) throw new Error(r.error);
   if (r.type !== 'result') throw new Error('Unexpected response from the SQL engine.');
   return r.result;

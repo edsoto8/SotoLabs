@@ -123,7 +123,8 @@ const textCollator = new Intl.Collator('en', { numeric: true, sensitivity: 'base
 export function groupKey(column: Column, row: number): string {
   if (column.nulls[row]) return '\u0000';
   const v = column.num?.[row];
-  return v !== undefined && !Number.isNaN(v) ? `#${v}` : column.raw[row];
+  // Typed values and text get different prefixes so the text "#5" never groups with the number 5.
+  return v !== undefined && !Number.isNaN(v) ? `#${v}` : `'${column.raw[row]}`;
 }
 
 export interface GroupByResult {

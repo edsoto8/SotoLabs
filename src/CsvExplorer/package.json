@@ -12,7 +12,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test --trace off",
-    "bench": "node scripts/benchmark.mjs"
+    "bench": "vite build --ssr scripts/benchmark.ts --outDir node_modules/.bench --emptyOutDir --logLevel warn && node --expose-gc --max-old-space-size=8192 node_modules/.bench/benchmark.js",
+    "bench:browser": "node scripts/browser-benchmark.cjs"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",

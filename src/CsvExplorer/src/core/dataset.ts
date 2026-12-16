@@ -13,12 +13,18 @@ export function columnByName(dataset: Dataset, name: string): Column | undefined
   return dataset.columns.find(c => c.name.toLowerCase() === lower);
 }
 
-/** A column id that is not used by the dataset yet. */
+let columnSerial = 0;
+
+/**
+ * A column id for a column created by a transformation. Ids are never reused in
+ * a session: if a removed column's id came back, filters, sorts and layout kept
+ * for that id (e.g. after Reset) would silently apply to a different column.
+ */
 export function newColumnId(dataset: Dataset, used: Set<string> = new Set()): string {
   const taken = new Set([...dataset.columns.map(c => c.id), ...used]);
-  let n = dataset.columns.length;
-  while (taken.has(`c${n}`)) n++;
-  return `c${n}`;
+  let id = `n${++columnSerial}`;
+  while (taken.has(id)) id = `n${++columnSerial}`;
+  return id;
 }
 
 /** A column name that is not used by the dataset yet. */

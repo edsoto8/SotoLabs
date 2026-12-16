@@ -106,6 +106,23 @@ test.describe('data explorer', () => {
     await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('1\tx\n2\ty');
   });
 
+  test('copy neutralises formulas and survives hiding a selected column', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const errors: string[] = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await pasteData(page, 'a,b,c\n=1+2,x,1\n-5,y,2');
+    await page.locator('.grid').click();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.press('ControlOrMeta+c');
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("'=1+2\tx\t1\n-5\ty\t2");
+    // Hiding a column clears the range instead of leaving it pointing past the end.
+    await page.getByRole('button', { name: 'Options for c' }).click();
+    await page.getByRole('menuitem', { name: 'Hide column' }).click();
+    await page.locator('.grid').focus();
+    await page.keyboard.press('ControlOrMeta+c');
+    expect(errors).toEqual([]);
+  });
+
   test('exports filtered rows as CSV with spreadsheet-safe values', async ({ page }) => {
     await pasteData(page, 'name,formula,n\nA,=1+2,5\nB,@SUM(A1),-3\nC,plain,7');
     const exportCsv = async () => {

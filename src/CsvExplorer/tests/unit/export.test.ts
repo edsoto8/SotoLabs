@@ -28,8 +28,9 @@ describe('CSV / TSV export', () => {
   });
 
   it('keeps null tokens as they were in the original text', () => {
+    // In a one-column file the blank line is an empty value, and it is kept.
     const ds = csv('a\nNULL\n\n1');
-    expect(toDelimited(ds, ',')).toBe('a\r\nNULL\r\n1\r\n');
+    expect(toDelimited(ds, ',')).toBe('a\r\nNULL\r\n\r\n1\r\n');
   });
 });
 

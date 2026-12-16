@@ -18,9 +18,12 @@ export function ExportDialog() {
   if (!dataset || !original) return null;
 
   const transformed = state.steps.length > 0;
+  // Selected rows hidden by the current filters are not exported, so do not count them.
+  let selectedShown = 0;
+  if (state.selectedRows.size > 0) for (let i = 0; i < state.view.length; i++) if (state.selectedRows.has(state.view[i])) selectedShown++;
   const scopes: { id: Scope; label: string; rows: number; disabled?: boolean; hint: string }[] = [
     { id: 'filtered', label: 'Filtered rows, as shown', rows: state.view.length, hint: 'Current filters, search, sort and column layout.' },
-    { id: 'selected', label: 'Selected rows', rows: state.selectedRows.size, disabled: state.selectedRows.size === 0, hint: 'Rows ticked in the grid, in display order.' },
+    { id: 'selected', label: 'Selected rows', rows: selectedShown, disabled: selectedShown === 0, hint: 'Rows ticked in the grid that match the current filters, in display order.' },
     { id: 'transformed', label: 'Transformed dataset', rows: dataset.rowCount, disabled: !transformed, hint: 'All rows after your transformations, unfiltered.' },
     { id: 'original', label: 'Original import', rows: original.rowCount, hint: 'Exactly what was imported, before transformations.' },
   ];

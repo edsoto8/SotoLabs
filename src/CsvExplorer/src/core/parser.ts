@@ -117,13 +117,40 @@ export function uniqueNames(names: readonly string[]): string[] {
   });
 }
 
+const isBlankLine = (row: string[]) => row.length === 1 && row[0] === '';
+
+/**
+ * Removes blank lines. In a single-column file a blank line is an empty value,
+ * so there only leading and trailing blank lines are removed.
+ */
+export function dropBlankLines(rows: string[][]): string[][] {
+  let start = 0;
+  let end = rows.length;
+  while (start < end && isBlankLine(rows[start])) start++;
+  while (end > start && isBlankLine(rows[end - 1])) end--;
+  const counts = new Map<number, number>();
+  for (let r = start; r < Math.min(end, start + 1000); r++) {
+    if (!isBlankLine(rows[r])) counts.set(rows[r].length, (counts.get(rows[r].length) ?? 0) + 1);
+  }
+  let modal = 1;
+  let most = 0;
+  for (const [w, n] of counts) {
+    if (n > most) {
+      most = n;
+      modal = w;
+    }
+  }
+  const trimmed = rows.slice(start, end);
+  return modal <= 1 ? trimmed : trimmed.filter(row => !isBlankLine(row));
+}
+
 export function parseText(input: string, options: ParseOptions = {}): ParseResult {
   const text = stripBom(input);
   const delimiter = !options.delimiter || options.delimiter === 'auto' ? detectDelimiter(text) : options.delimiter;
   const warnings: string[] = [];
 
-  const result = Papa.parse<string[]>(text, { delimiter, skipEmptyLines: true, quoteChar: '"', escapeChar: '"' });
-  const rows = result.data;
+  const result = Papa.parse<string[]>(text, { delimiter, skipEmptyLines: false, quoteChar: '"', escapeChar: '"' });
+  const rows = dropBlankLines(result.data);
 
   for (const error of result.errors) {
     if (warnings.length >= MAX_WARNINGS) break;

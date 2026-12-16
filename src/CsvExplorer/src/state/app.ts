@@ -1,7 +1,7 @@
 import { applyFilters, EMPTY_FILTERS, type FilterCondition, type FilterModel } from '../core/filter';
 import { sortRows } from '../core/sort';
 import { applyStep, describeStep, type TransformStep } from '../core/transform';
-import { countDuplicateRows, countMissing } from '../core/dataset';
+import { countDuplicateRows, countMissing, rowKey } from '../core/dataset';
 import type { Delimiter, ParseOptions } from '../core/parser';
 import type { Dataset, SortSpec } from '../core/types';
 import { CancelledError, startParse, type ParseJob } from '../workers/parseClient';
@@ -344,16 +344,39 @@ function datasetChanged(dataset: Dataset | null, extra: Partial<AppState> = {}) 
 }
 
 let duplicateTimer: ReturnType<typeof setTimeout> | undefined;
+const DUPLICATE_CHUNK = 25_000;
 
-/** Duplicate detection hashes every row, so it runs after the UI has updated. */
+/**
+ * Duplicate detection builds a key for every row, which takes about a second at
+ * 500k rows. It runs in small chunks between frames after the UI has updated,
+ * and stops as soon as the dataset changes again.
+ */
 function scheduleDuplicateCount() {
   clearTimeout(duplicateTimer);
   const { dataset, version } = store.get();
   if (!dataset) return;
-  duplicateTimer = setTimeout(() => {
+  if (dataset.rowCount <= DUPLICATE_CHUNK) {
+    duplicateTimer = setTimeout(() => {
+      if (store.get().version === version) store.set({ duplicateRows: countDuplicateRows(dataset) });
+    }, 50);
+    return;
+  }
+  const seen = new Set<string>();
+  let duplicates = 0;
+  let next = 0;
+  const step = () => {
     if (store.get().version !== version) return;
-    store.set({ duplicateRows: countDuplicateRows(dataset) });
-  }, 50);
+    const end = Math.min(dataset.rowCount, next + DUPLICATE_CHUNK);
+    for (let r = next; r < end; r++) {
+      const key = rowKey(dataset.columns, r);
+      if (seen.has(key)) duplicates++;
+      else seen.add(key);
+    }
+    next = end;
+    if (next < dataset.rowCount) duplicateTimer = setTimeout(step, 0);
+    else store.set({ duplicateRows: duplicates });
+  };
+  duplicateTimer = setTimeout(step, 50);
 }
 
 // ---------------------------------------------------------------------------
@@ -413,6 +436,8 @@ export async function importData(
     }
     return true;
   } catch (error) {
+    // A newer import replaced this one: it owns the busy state and messages now.
+    if (currentJob !== job) return false;
     store.set({ busy: null });
     if (!(error instanceof CancelledError)) {
       notify(`Could not read the data: ${error instanceof Error ? error.message : String(error)}`, 'error');

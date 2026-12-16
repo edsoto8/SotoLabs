@@ -141,7 +141,7 @@ export function ImportDialog() {
       .slice(0, PREVIEW_CHARS)
       .arrayBuffer()
       .then(buffer => {
-        if (!cancelled) setFilePreview(decodeBytes(new Uint8Array(buffer)).text);
+        if (!cancelled) setFilePreview(decodeBytes(new Uint8Array(buffer), file.size > PREVIEW_CHARS).text);
       });
     return () => {
       cancelled = true;

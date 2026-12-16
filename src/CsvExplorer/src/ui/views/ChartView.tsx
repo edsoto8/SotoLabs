@@ -82,7 +82,7 @@ function buildConfig(data: ChartData, type: ChartType): ChartConfiguration {
     border: { color: p.grid },
   });
   const valueTicks = (title: string, isDate = false) =>
-    axis(title, isDate ? v => formatDate(Number(v)) : v => formatNumber(Number(v)));
+    axis(title, isDate ? v => formatDate(Number(v)) : v => formatStat(Number(v), 2));
   const tooltip = {
     backgroundColor: p.surface,
     titleColor: p.text,

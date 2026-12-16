@@ -102,23 +102,34 @@ export function loadTable(db: Oo1Db, payload: SqlTablePayload, onProgress?: (don
   }
   const defs = payload.columns.map(c => `${quoteIdent(c.name)} ${SQL_TYPES[c.type]}`).join(', ');
   db.exec(`CREATE TABLE ${TABLE_NAME} (${defs})`);
-  const placeholders = payload.columns.map(() => '?').join(', ');
-  const stmt = db.prepare(`INSERT INTO ${TABLE_NAME} VALUES (${placeholders})`);
-  const values = new Array<string | number | null>(payload.columns.length);
+  // Rows are sent to SQLite in batches as one JSON text value and expanded by
+  // json_each() inside SQLite. One call into WebAssembly per batch is far faster
+  // than binding millions of individual values. Values stay parameters (never
+  // spliced into SQL text), so the data cannot change the statement.
+  const width = payload.columns.length;
+  const select = payload.columns.map((_, c) => `value ->> ${c}`).join(', ');
+  const insert = db.prepare(`INSERT INTO ${TABLE_NAME} SELECT ${select} FROM json_each(?)`);
+  const BATCH = 5_000;
   db.exec('BEGIN');
   try {
-    for (let r = 0; r < payload.rowCount; r++) {
-      for (let c = 0; c < payload.columns.length; c++) values[c] = sqlValue(payload.columns[c], r);
-      stmt.bind(values).step();
-      stmt.reset(true);
-      if (onProgress && r % 20_000 === 0) onProgress(r);
+    for (let start = 0; start < payload.rowCount; start += BATCH) {
+      const end = Math.min(payload.rowCount, start + BATCH);
+      const rows = new Array<(string | number | null)[]>(end - start);
+      for (let r = start; r < end; r++) {
+        const row = new Array<string | number | null>(width);
+        for (let c = 0; c < width; c++) row[c] = sqlValue(payload.columns[c], r);
+        rows[r - start] = row;
+      }
+      insert.bind([JSON.stringify(rows)]).step();
+      insert.reset(true);
+      if (onProgress && start % 20_000 === 0) onProgress(start);
     }
     db.exec('COMMIT');
   } catch (e) {
     db.exec('ROLLBACK');
     throw e;
   } finally {
-    stmt.finalize();
+    insert.finalize();
   }
 }
 
@@ -202,6 +213,19 @@ export function runQuery(db: Oo1Db, sql: string, maxRows = MAX_RESULT_ROWS): Que
     }
   }
   return { ...result, ms: performance.now() - started, statements: statements.length, changes };
+}
+
+/**
+ * True when the SQL may change the database (INSERT, UPDATE, DELETE, DROP, …).
+ * The client then reloads the table before the next query, so the `dataset`
+ * table always matches the data shown in the app. False positives (e.g. a column
+ * named "update") only cause an unnecessary reload.
+ */
+export function mayModify(sql: string): boolean {
+  const code = splitStatements(sql)
+    .map(s => stripComments(s).replace(/'(?:[^']|'')*'/g, "''"))
+    .join(';');
+  return /\b(insert|update|delete|drop|alter|create|replace|attach|detach|vacuum|reindex|pragma)\b/i.test(code);
 }
 
 /** Rewrites SQLite's messages into something actionable. */

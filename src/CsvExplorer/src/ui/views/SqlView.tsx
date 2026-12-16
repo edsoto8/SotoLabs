@@ -210,6 +210,10 @@ export default function SqlView() {
           <p class="hint">
             Dates are stored as ISO text (YYYY-MM-DD), so <code class="mono">strftime</code> and <code class="mono">date()</code> work. Booleans are 1 or 0.
           </p>
+          <p class="hint">
+            Statements that change the table (UPDATE, DELETE, …) only affect that run: the table is reloaded from your data before the next query. Use
+            Transformations to change the data itself.
+          </p>
         </div>
       ) : (
         <div class="panel-section">

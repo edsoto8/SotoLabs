@@ -186,7 +186,9 @@ export function applyStep(dataset: Dataset, step: TransformStep): Dataset {
         if (pieces.length > maxParts) pieces.splice(maxParts - 1, pieces.length, pieces.slice(maxParts - 1).join(step.delimiter));
         return pieces.map(p => p.trim());
       });
-      const width = Math.max(1, ...parts.map(p => p.length));
+      // A loop, not Math.max(...spread): spreading one argument per row overflows the stack on large data.
+      let width = 1;
+      for (const p of parts) if (p.length > width) width = p.length;
       const used = new Set<string>();
       let working: Dataset = dataset;
       const newColumns: Column[] = [];
