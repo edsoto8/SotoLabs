@@ -1,0 +1,39 @@
+@* Grid-view image thumbnail. Only rendered for visible tiles (the grid is virtualized); the
+   object URL belongs to the pane's owner group and is released when the pane changes folder. *@
+@inject IReadOnlyFileSystem FileSystem
+
+@if (url is not null)
+{
+    <img class="sx-thumb" src="@url" alt="" loading="lazy" decoding="async" draggable="false" />
+}
+else
+{
+    <Icon Name="image" Size="40" Class="sx-k-image" />
+}
+
+@code {
+    [Parameter, EditorRequired] public FileEntry Entry { get; set; } = default!;
+    [Parameter, EditorRequired] public string Owner { get; set; } = "";
+
+    private string? url;
+    private string? loadedFor;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var key = Entry.RootId + "\0" + Entry.Path;
+        if (key == loadedFor) return;
+        loadedFor = key;
+        url = null;
+        try
+        {
+            var result = await FileSystem.CreateObjectUrlAsync(Entry.RootId, Entry.Path, Owner);
+            if (result.Ok && loadedFor == key) url = result.Url;
+        }
+        catch (Microsoft.JSInterop.JSException)
+        {
+        }
+        catch (InvalidOperationException)
+        {
+        }
+    }
+}

@@ -1,0 +1,227 @@
+@* Command palette (Ctrl+K) and Quick Open (Ctrl+P) in one dialog. Typing ">" in Quick Open
+   switches to commands; "@" lists bookmarks. Results come from the page's provider; this
+   component only renders them and handles the keyboard. *@
+@implements IAsyncDisposable
+@inject ExplorerInterop Interop
+
+<div class="sx-overlay" @onmousedown="() => OnClose.InvokeAsync()" role="presentation">
+    <div class="sx-palette" role="dialog" aria-modal="true" aria-label="@Title" data-region="palette"
+         @onmousedown:stopPropagation="true">
+        <div class="sx-palette-bar">
+            <Icon Name="@(IsCommandMode ? "command" : "search")" Size="14" />
+            <input @ref="input" class="sx-palette-input" type="text" value="@query" placeholder="@Placeholder" spellcheck="false" autocomplete="off"
+                   role="combobox" aria-expanded="true" aria-controls="sx-palette-list" aria-autocomplete="list"
+                   aria-activedescendant="@(selected >= 0 && selected < items.Count ? $"sx-pi-{selected}" : null)"
+                   aria-label="@Title" @oninput="OnInput" @onkeydown="OnKeyDown" />
+        </div>
+        @if (Hint is not null)
+        {
+            <div class="sx-palette-hint">@Hint</div>
+        }
+        <ul id="sx-palette-list" class="sx-palette-list" role="listbox" aria-label="Results" @ref="list">
+            @{
+                string? group = null;
+            }
+            @for (var i = 0; i < items.Count; i++)
+            {
+                var index = i;
+                var item = items[i];
+                if (item.Group != group)
+                {
+                    group = item.Group;
+                    if (!string.IsNullOrEmpty(group))
+                    {
+                        <li class="sx-palette-group" role="presentation">@group</li>
+                    }
+                }
+                <li id="sx-pi-@i" role="option" aria-selected="@(i == selected ? "true" : "false")" aria-disabled="@(item.Disabled ? "true" : null)"
+                    class="sx-palette-item @(i == selected ? "sx-highlighted" : "") @(item.Disabled ? "sx-disabled" : "")"
+                    @onmousedown="() => ExecuteAsync(index)" @onmousedown:preventDefault="true" @onmousemove="() => Hover(index)">
+                    <Icon Name="@item.Icon" Size="16" Class="@item.IconClass" />
+                    <span class="sx-pi-main">
+                        <span class="sx-pi-title"><HighlightedText Text="@item.Title" Ranges="item.Ranges" /></span>
+                        @if (item.Detail is not null)
+                        {
+                            <span class="sx-pi-detail">@item.Detail</span>
+                        }
+                    </span>
+                    @if (item.Meta is not null)
+                    {
+                        <span class="sx-pi-meta">@item.Meta</span>
+                    }
+                    @if (item.Shortcut is not null)
+                    {
+                        <kbd class="sx-kbd">@item.Shortcut</kbd>
+                    }
+                </li>
+            }
+            @if (items.Count == 0)
+            {
+                <li class="sx-palette-empty" role="presentation">@EmptyText</li>
+            }
+        </ul>
+        @if (Footer is not null)
+        {
+            <div class="sx-palette-footer">@Footer</div>
+        }
+    </div>
+</div>
+
+@code {
+    /// <summary>"commands" or "files".</summary>
+    [Parameter] public string Mode { get; set; } = "commands";
+    [Parameter] public string InitialQuery { get; set; } = "";
+    [Parameter, EditorRequired] public Func<string, string, IReadOnlyList<PaletteItem>> Provider { get; set; } = default!;
+    [Parameter] public Func<string, string, string?>? FooterProvider { get; set; }
+    [Parameter] public EventCallback<PaletteItem> OnExecute { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private ElementReference input;
+    private ElementReference list;
+    private Microsoft.JSInterop.IJSObjectReference? guard;
+    private string query = "";
+    private List<PaletteItem> items = [];
+    private int selected;
+    private bool scrollPending;
+    private string? Footer;
+
+    private string EffectiveMode => Mode == "files" && query.StartsWith('>') ? "commands" : Mode == "files" && query.StartsWith('@') ? "bookmarks" : Mode;
+
+    private bool IsCommandMode => EffectiveMode == "commands";
+
+    private string EffectiveQuery => Mode == "files" && (query.StartsWith('>') || query.StartsWith('@')) ? query[1..] : query;
+
+    private string Title => EffectiveMode switch
+    {
+        "commands" => "Command palette",
+        "bookmarks" => "Go to bookmark",
+        _ => "Quick Open",
+    };
+
+    private string Placeholder => EffectiveMode switch
+    {
+        "commands" => "Type a command…",
+        "bookmarks" => "Type a bookmark name…",
+        _ => "Go to file or folder… (> commands, @ bookmarks)",
+    };
+
+    private string? Hint => null;
+
+    private string EmptyText => EffectiveMode switch
+    {
+        "commands" => "No matching commands",
+        "bookmarks" => "No matching bookmarks",
+        _ => "No matching files or folders",
+    };
+
+    protected override void OnInitialized()
+    {
+        query = InitialQuery;
+        Refresh();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            guard = await Interop.GuardKeysAsync(input);
+            await Interop.FocusElementAsync(input, select: false);
+        }
+
+        if (scrollPending && selected >= 0)
+        {
+            scrollPending = false;
+            await Interop.ScrollIntoViewAsync($"#sx-pi-{selected}");
+        }
+    }
+
+    /// <summary>Re-queries the provider (e.g. when the index finished loading).</summary>
+    public void Refresh()
+    {
+        items = Provider(EffectiveMode, EffectiveQuery).ToList();
+        Footer = FooterProvider?.Invoke(EffectiveMode, EffectiveQuery);
+        selected = items.FindIndex(i => !i.Disabled);
+        StateHasChanged();
+    }
+
+    private void OnInput(ChangeEventArgs e)
+    {
+        query = e.Value?.ToString() ?? "";
+        Refresh();
+        scrollPending = true;
+    }
+
+    private void Hover(int index)
+    {
+        if (selected == index) return;
+        selected = index;
+    }
+
+    private void Move(int delta)
+    {
+        if (items.Count == 0) return;
+        // Land on the nearest enabled item in the direction of travel; at the end of the list fall
+        // back toward the start, and keep the current item if nothing enabled lies that way.
+        var step = delta > 0 ? 1 : -1;
+        var target = Math.Clamp(selected + delta, 0, items.Count - 1);
+        var i = target;
+        while (i >= 0 && i < items.Count && items[i].Disabled) i += step;
+        if (i < 0 || i >= items.Count)
+        {
+            i = target;
+            while (i != selected && i >= 0 && i < items.Count && items[i].Disabled) i -= step;
+        }
+
+        if (i < 0 || i >= items.Count || items[i].Disabled) return;
+        selected = i;
+        scrollPending = true;
+    }
+
+    private async Task OnKeyDown(KeyboardEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case "ArrowDown":
+                Move(1);
+                break;
+            case "ArrowUp":
+                Move(-1);
+                break;
+            case "PageDown":
+                Move(10);
+                break;
+            case "PageUp":
+                Move(-10);
+                break;
+            case "Enter":
+                await ExecuteAsync(selected);
+                break;
+            case "Escape":
+                await OnClose.InvokeAsync();
+                break;
+            case "k" or "K" when (e.CtrlKey || e.MetaKey) && Mode == "commands":
+            case "p" or "P" when (e.CtrlKey || e.MetaKey) && Mode == "files":
+                await OnClose.InvokeAsync();
+                break;
+        }
+    }
+
+    private async Task ExecuteAsync(int index)
+    {
+        if (index < 0 || index >= items.Count || items[index].Disabled) return;
+        await OnExecute.InvokeAsync(items[index]);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (guard is null) return;
+        try
+        {
+            await guard.InvokeVoidAsync("dispose");
+            await guard.DisposeAsync();
+        }
+        catch (Microsoft.JSInterop.JSDisconnectedException)
+        {
+        }
+    }
+}

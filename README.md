@@ -11,6 +11,10 @@ A simple [Blazor WebAssembly](https://learn.microsoft.com/aspnet/core/blazor/) a
   and saves files on your device (UTF-8, UTF-16 and ANSI; CRLF, LF and CR); and it has find and replace,
   undo, zoom, light and dark themes, and session recovery. Nothing is uploaded.
   See [docs/notepad](docs/notepad/README.md).
+- **SotoExplorer** (`/explorer`) – a keyboard-first, read-only file explorer for folders you choose
+  (Chrome/Edge; folder snapshots elsewhere): tabs, dual pane, command palette, Quick Open, fuzzy and
+  operator search with an optional metadata index, content search, safe previews, bookmarks.
+  Nothing is uploaded and files are never modified. See [docs/explorer](docs/explorer/README.md).
 - **Rocket Hop** (`/rocket-hop`) – one-button arcade game: fire the thrusters (tap, click or Space) to steer a rocket through gaps in the barriers. Your best score is saved in the browser.
 - **Projects** (`/projects`) – a private, local-first project board: workspaces, boards, lists and cards
   with drag and drop, checklists, attachments, labels, due dates, filters, search, table / calendar /
@@ -34,8 +38,8 @@ development server.
 ## Tests
 
 ```bash
-dotnet test SotoLabs.slnx        # unit and component tests (xUnit + bUnit) for Notepad and Projects
-scripts/e2e.sh                   # publishes Release and runs the Notepad browser tests (Playwright, Chromium)
+dotnet test SotoLabs.slnx        # unit and component tests (xUnit + bUnit) for Notepad, SotoExplorer and Projects
+scripts/e2e.sh                   # publishes Release and runs the Notepad and SotoExplorer browser tests (Playwright, Chromium)
 cd tests/SotoLabs.Projects.E2E && npm ci && npm run publish-site && npm test   # Projects browser tests
 ```
 

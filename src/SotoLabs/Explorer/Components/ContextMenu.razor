@@ -1,0 +1,113 @@
+@* Keyboard-accessible context menu (Shift+F10, the Menu key or right-click). Arrow keys move,
+   Enter/Space run, Escape closes, letters jump to items. *@
+@inject ExplorerInterop Interop
+
+<div class="sx-menu-catcher" @onmousedown="() => OnClose.InvokeAsync()" @oncontextmenu="() => OnClose.InvokeAsync()" @oncontextmenu:preventDefault="true"></div>
+<div class="sx-menu" role="menu" aria-label="@Label" tabindex="-1" data-region="dialog" @ref="menu"
+     style="left:@(X.ToString(System.Globalization.CultureInfo.InvariantCulture))px;top:@(Y.ToString(System.Globalization.CultureInfo.InvariantCulture))px"
+     @onkeydown="OnKeyDown" @onkeydown:preventDefault="true" aria-activedescendant="@(highlighted >= 0 ? $"sx-mi-{highlighted}" : null)">
+    @for (var i = 0; i < Items.Count; i++)
+    {
+        var index = i;
+        var item = Items[i];
+        if (item.Separator)
+        {
+            <div class="sx-menu-sep" role="separator"></div>
+            continue;
+        }
+        <div id="sx-mi-@i" class="sx-menu-item @(i == highlighted ? "sx-highlighted" : "") @(item.Disabled ? "sx-disabled" : "")"
+             role="menuitem" aria-disabled="@(item.Disabled ? "true" : null)"
+             @onmousemove="() => highlighted = index" @onclick="() => RunAsync(index)">
+            <span class="sx-menu-label">@item.Label</span>
+            @if (item.Shortcut is not null)
+            {
+                <span class="sx-menu-shortcut">@item.Shortcut</span>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<MenuItem> Items { get; set; } = [];
+    [Parameter] public double X { get; set; }
+    [Parameter] public double Y { get; set; }
+    [Parameter] public string Label { get; set; } = "Actions";
+    [Parameter] public EventCallback<MenuItem> OnSelect { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    public sealed record MenuItem(string Label, string? Command = null, string? Shortcut = null, bool Disabled = false, bool Separator = false, Func<Task>? Action = null)
+    {
+        public static readonly MenuItem Sep = new("", Separator: true);
+    }
+
+    private ElementReference menu;
+    private int highlighted = -1;
+
+    protected override void OnParametersSet()
+    {
+        if (highlighted < 0 || highlighted >= Items.Count) highlighted = Next(-1, 1);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await Interop.FocusElementAsync(menu);
+    }
+
+    private int Next(int from, int step)
+    {
+        for (var n = 0; n < Items.Count; n++)
+        {
+            from = (from + step + Items.Count) % Items.Count;
+            if (!Items[from].Separator && !Items[from].Disabled) return from;
+        }
+
+        return -1;
+    }
+
+    private async Task OnKeyDown(KeyboardEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case "ArrowDown":
+                highlighted = Next(highlighted, 1);
+                break;
+            case "ArrowUp":
+                highlighted = Next(highlighted < 0 ? 0 : highlighted, -1);
+                break;
+            case "Home":
+                highlighted = Next(-1, 1);
+                break;
+            case "End":
+                highlighted = Next(0, -1);
+                break;
+            case "Enter" or " ":
+                await RunAsync(highlighted);
+                break;
+            case "Escape" or "Tab" or "F10" or "ContextMenu":
+                await OnClose.InvokeAsync();
+                break;
+            default:
+                if (e.Key.Length == 1)
+                {
+                    var start = highlighted;
+                    for (var n = 1; n <= Items.Count; n++)
+                    {
+                        var i = (start + n + Items.Count) % Items.Count;
+                        if (!Items[i].Separator && !Items[i].Disabled && Items[i].Label.StartsWith(e.Key, StringComparison.OrdinalIgnoreCase))
+                        {
+                            highlighted = i;
+                            break;
+                        }
+                    }
+                }
+
+                break;
+        }
+    }
+
+    private async Task RunAsync(int index)
+    {
+        if (index < 0 || index >= Items.Count || Items[index].Disabled || Items[index].Separator) return;
+        await OnSelect.InvokeAsync(Items[index]);
+    }
+}

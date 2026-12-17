@@ -1,0 +1,78 @@
+@* Properties (F2): only metadata the browser really provides. Rename is deliberately absent. *@
+
+<SxDialog Title="@($"Properties — {Format.Visible(Entry.Name)}")" Icon="info" Width="520px" OnClose="OnClose">
+    <dl class="sx-props">
+        <dt>Name</dt>
+        <dd class="sx-selectable">@Format.Visible(Entry.Name)</dd>
+        <dt>Kind</dt>
+        <dd>@(IsLocation ? "Location (mounted folder)" : FileKinds.Describe(Entry))</dd>
+        @if (!Entry.IsDirectory && Entry.Extension.Length > 0)
+        {
+            <dt>Extension</dt>
+            <dd>.@Entry.Extension</dd>
+        }
+        <dt>Location</dt>
+        <dd class="sx-selectable">@(IsLocation ? Entry.Name : EntryPath.Display(RootName, Entry.ParentPath))</dd>
+        @if (!IsLocation)
+        {
+            <dt>Path</dt>
+            <dd class="sx-selectable">@EntryPath.Display(RootName, Entry.Path)</dd>
+        }
+        @if (!Entry.IsDirectory)
+        {
+            <dt>Size</dt>
+            <dd>@(Entry.MetadataError ? "Unavailable (the file could not be read)" : Entry.Size is { } s ? $"{Format.Size(s)} ({s:N0} bytes)" : "Not read yet")</dd>
+            <dt>Modified</dt>
+            <dd>@(Entry.ModifiedMs is { } m ? Format.DateLong(m) : "Unknown")</dd>
+            <dt>Preview</dt>
+            <dd>@PreviewText</dd>
+        }
+        else if (Listing is { Ok: true } listing)
+        {
+            <dt>Contains</dt>
+            <dd>@listing.Entries.Count(e => e.IsDirectory).ToString("N0") folders, @listing.Entries.Count(e => !e.IsDirectory).ToString("N0") files (this level only)</dd>
+            <dt>Size of files here</dt>
+            var files = listing.Entries.Where(e => !e.IsDirectory).ToList();
+            var unknown = files.Count(e => e.Size is null);
+            <dd>@Format.Size(files.Sum(e => e.Size ?? 0)) @(!listing.MetadataComplete ? "(still reading)" : unknown > 0 ? $"(excludes {unknown:N0} file{(unknown == 1 ? "" : "s")} whose size could not be read)" : "")</dd>
+        }
+        @if (Mount is not null && (IsLocation || Entry.Path.Length == 0 || Entry.IsDirectory))
+        {
+            <dt>Access</dt>
+            <dd>@Mount.StatusText · @(Mount.Kind == MountKind.Snapshot ? "snapshot (not live)" : "read-only")</dd>
+            @if (IndexStatus is { } st)
+            {
+                <dt>Search index</dt>
+                <dd>@(st.State == IndexState.NotIndexed ? "Not indexed" : $"{st.Count:N0} entries")</dd>
+            }
+        }
+    </dl>
+    <p class="sx-hint">Web pages can read a file's name, size, type and last-modified time. Created date, owner, permissions and attributes are not available to browsers, so they are not shown.</p>
+    <div class="sx-form-actions">
+        <button type="button" class="sx-btn" @onclick="OnCopyPath">Copy path</button>
+        <button type="button" class="sx-btn sx-btn-primary" data-autofocus @onclick="OnClose">Close</button>
+    </div>
+</SxDialog>
+
+@code {
+    [Parameter, EditorRequired] public FileEntry Entry { get; set; } = default!;
+    [Parameter] public string RootName { get; set; } = "";
+    [Parameter] public MountedLocation? Mount { get; set; }
+    [Parameter] public DirectoryListing? Listing { get; set; }
+    [Parameter] public IndexStatus? IndexStatus { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback OnCopyPath { get; set; }
+
+    private bool IsLocation => Entry.ParentPath == NavigationService.LocationsParent;
+
+    private string PreviewText => FileKinds.PreviewFor(Entry) switch
+    {
+        PreviewKind.Text => "Text (shown as plain text, never executed)",
+        PreviewKind.Csv => "Table",
+        PreviewKind.Image => "Image",
+        PreviewKind.Pdf => "PDF (browser viewer)",
+        PreviewKind.Audio => "Audio (no autoplay)",
+        PreviewKind.Video => "Video (no autoplay)",
+        _ => "Not previewable — metadata only",
+    };
+}

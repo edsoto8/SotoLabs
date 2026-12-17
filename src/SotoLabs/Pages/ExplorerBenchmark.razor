@@ -1,0 +1,284 @@
+@page "/explorer/benchmark"
+@layout FullscreenLayout
+@using System.Diagnostics
+@using SotoLabs.Explorer.Models
+@using SotoLabs.Explorer.Services
+
+@* Synthetic benchmarks for SotoExplorer's search engine, run inside WebAssembly. No files are read:
+   entries are generated in memory with a fixed seed. Playwright scrapes the [data-bench] rows once
+   [data-bench-done="true"] is set (see docs/explorer/performance.md). *@
+
+<PageTitle>SotoExplorer benchmarks</PageTitle>
+
+<div id="bench" data-bench-done="@(done ? "true" : "false")" style="font: 13px system-ui, sans-serif; padding: 12px; max-width: 1000px;">
+    <h1 style="font-size: 18px; margin: 0 0 4px;">SotoExplorer — synthetic benchmarks</h1>
+    <p style="margin: 0 0 8px; color: #555;">
+        Runtime: @System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription,
+        @(OperatingSystem.IsBrowser() ? "WebAssembly (browser)" : "native").
+        Median of @Runs runs per row (3 for 50k+ entries). Entries are generated in memory (seed 42); no files are read.
+    </p>
+    <p style="margin: 0 0 8px;">@status</p>
+    <table style="border-collapse: collapse; min-width: 640px;">
+        <thead>
+            <tr style="text-align: left; border-bottom: 1px solid #ccc;">
+                <th style="padding: 2px 8px;">Benchmark</th>
+                <th style="padding: 2px 8px; text-align: right;">Entries</th>
+                <th style="padding: 2px 8px; text-align: right;">Median ms</th>
+                <th style="padding: 2px 8px;">Notes</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var r in results)
+            {
+                <tr data-bench="@r.Name" data-size="@r.Size" data-ms="@r.Ms.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)"
+                    style="border-bottom: 1px solid #eee;">
+                    <td style="padding: 2px 8px;">@r.Name</td>
+                    <td style="padding: 2px 8px; text-align: right;">@r.Size.ToString("N0")</td>
+                    <td style="padding: 2px 8px; text-align: right;">@r.Ms.ToString("0.0")</td>
+                    <td style="padding: 2px 8px; color: #555;">@r.Note</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "sizes")] public string? Sizes { get; set; }
+    [SupplyParameterFromQuery(Name = "runs")] public int? RunsParameter { get; set; }
+
+    private sealed record Row(string Name, int Size, double Ms, string Note);
+
+    private readonly List<Row> results = [];
+    private string status = "Starting…";
+    private bool done;
+    private int Runs => Math.Clamp(RunsParameter ?? 5, 1, 20);
+
+    private static readonly string[] QuickOpenQueries = ["program cs", "readme", "sql settlement", "proj sotolab", "invoice pdf"];
+    private static readonly string[] Typing = ["s", "se", "set", "sett", "settl", "settle", "settlem", "settleme"];
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        var sizes = (Sizes ?? "1000,10000,50000,100000")
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(s => int.TryParse(s, out var n) ? n : 0).Where(n => n > 0 && n <= 500_000).ToList();
+
+        foreach (var size in sizes) await RunSizeAsync(size);
+        await CommandMatchingAsync();
+        status = "Done.";
+        done = true;
+        StateHasChanged();
+    }
+
+    private async Task Report(string name, int size, double ms, string note = "")
+    {
+        results.Add(new Row(name, size, ms, note));
+        status = $"Running… {name} ({size:N0})";
+        StateHasChanged();
+        await Task.Delay(1);
+    }
+
+    private double Median(int runs, Action action)
+    {
+        var times = new List<double>(runs);
+        for (var i = 0; i < runs; i++)
+        {
+            var sw = Stopwatch.StartNew();
+            action();
+            sw.Stop();
+            times.Add(sw.Elapsed.TotalMilliseconds);
+        }
+
+        times.Sort();
+        return times[times.Count / 2];
+    }
+
+    private async Task<double> MedianAsync(int runs, Func<Task> action)
+    {
+        var times = new List<double>(runs);
+        for (var i = 0; i < runs; i++)
+        {
+            var sw = Stopwatch.StartNew();
+            await action();
+            sw.Stop();
+            times.Add(sw.Elapsed.TotalMilliseconds);
+        }
+
+        times.Sort();
+        return times[times.Count / 2];
+    }
+
+    private async Task RunSizeAsync(int size)
+    {
+        var runs = size >= 50_000 ? Math.Min(Runs, 3) : Runs;
+        var entries = Generate(size);
+        var location = new IndexedLocation("bench", entries, 1, true, 0, 0, []);
+
+        // Index build from walk batches (in-memory file system, so this measures .NET-side cost only).
+        var fs = new InMemoryFileSystem();
+        foreach (var e in entries)
+        {
+            if (e.IsDirectory) fs.AddDirectory("bench", e.Path);
+            else fs.AddFile("bench", e.Path, "", e.ModifiedMs, e.Size);
+        }
+
+        var buildMs = await MedianAsync(runs, async () =>
+        {
+            var index = new FileIndexService(fs, new InMemoryIndexStore());
+            await index.StartBuild("bench", new IndexBuildOptions { Exclusions = [] }).Completion;
+        });
+        await Report("index build (walk batches → index)", size, buildMs, "in-memory walk + pack + store; excludes browser file I/O");
+
+        IndexRecord? packed = null;
+        await Report("index pack", size, Median(runs, () => packed = FileIndexService.Pack(location)),
+            $"{(packed!.Names.Length * 2 + packed.Meta.Length) / 1024:N0} KB packed");
+        await Report("index unpack", size, Median(runs, () => FileIndexService.Unpack(packed!)));
+
+        var walkNames = packed!.Names;
+        var walkKinds = packed.Kinds;
+        var walkMeta = packed.Meta;
+        await Report("PackedEntries.FromWalk decode", size, Median(runs, () => PackedEntries.FromWalk("bench", walkNames, walkKinds, walkMeta)));
+
+        foreach (var q in new[] { "ext:cs settlement", "size:>10MB", "modified:last7days type:code" })
+        {
+            var query = SearchQuery.Parse(q);
+            var count = 0;
+            var ms = Median(runs, () =>
+            {
+                count = 0;
+                for (var i = 0; i < location.Count; i++)
+                {
+                    if (query.Evaluate(location.Entries[i], location.NameLower(i), null) > 0) count++;
+                }
+            });
+            await Report($"filter scan: {q}", size, ms, $"{count:N0} matches");
+        }
+
+        var indexService = new FileIndexService(fs, new InMemoryIndexStore());
+        indexService.Import(location);
+        foreach (var q in QuickOpenQueries)
+        {
+            var top = "";
+            var ms = Median(runs, () =>
+            {
+                var service = new QuickOpenService(indexService);
+                top = service.Query(q, []).FirstOrDefault()?.Path ?? "(none)";
+            });
+            await Report($"quick open (cold): {q}", size, ms, $"top: {top}");
+        }
+
+        // Incremental: one service, typing a query character by character; report the mean per keystroke.
+        var perKey = Median(runs, () =>
+        {
+            var service = new QuickOpenService(indexService);
+            foreach (var t in Typing) service.Query(t, []);
+        }) / Typing.Length;
+        await Report("quick open (typing 'settleme', per keystroke)", size, perKey, "incremental narrowing after 3+ chars");
+
+        if (size is >= 10_000 and <= 50_000)
+        {
+            await Report("sort by name (natural, folders first)", size,
+                Median(runs, () => EntrySorter.Sort(entries.ToList(), new SortSpec(SortColumn.Name, false))));
+            await Report("sort by size (desc)", size,
+                Median(runs, () => EntrySorter.Sort(entries.ToList(), new SortSpec(SortColumn.Size, true))));
+        }
+    }
+
+    private async Task CommandMatchingAsync()
+    {
+        var verbs = new[] { "Toggle", "Open", "Show", "Sort by", "Go to", "Copy", "Search", "Refresh", "Rebuild", "Close", "Change", "Bookmark" };
+        var nouns = new[] { "Preview", "Sidebar", "Tab", "File size", "Modification date", "Hidden entries", "Keyboard shortcuts", "Search index",
+            "Selected paths", "Theme", "Directory tree", "Recent folder", "Downloads", };
+        var commands = verbs.SelectMany(v => nouns.Select(n => $"{v} {n}")).ToList();
+        var lowered = commands.Select(c => c.ToLowerInvariant()).ToList();
+        var queries = new[] { "tog pre", "sort size", "kb", "rebuild idx", "copy path", "theme", "gtd", "shortcuts" };
+        var ms = Median(Runs, () =>
+        {
+            foreach (var q in queries)
+            {
+                var tokens = FuzzyMatcher.Tokenize(q);
+                for (var i = 0; i < commands.Count; i++) FuzzyMatcher.ScoreAll(tokens, commands[i], lowered[i], true);
+            }
+        });
+        await Report($"command palette fuzzy match ({queries.Length} queries)", commands.Count, ms / queries.Length, "per query");
+    }
+
+    // ---- synthetic tree --------------------------------------------------------------------
+
+    private static readonly string[] Words =
+    [
+        "settlement", "invoice", "payment", "account", "customer", "order", "report", "service", "controller", "handler", "model", "view",
+        "helper", "config", "startup", "program", "readme", "notes", "draft", "summary", "budget", "schedule", "photo", "backup", "export",
+        "import", "migration", "query", "index", "utils", "logger", "client", "server", "worker", "parser", "reader", "writer", "cache",
+    ];
+
+    private static readonly (string Ext, int Weight)[] Extensions =
+    [
+        ("cs", 20), ("ts", 10), ("js", 12), ("json", 6), ("md", 5), ("sql", 4), ("txt", 4), ("png", 5), ("jpg", 5), ("pdf", 3),
+        ("css", 3), ("html", 2), ("xml", 2), ("yml", 2), ("log", 2), ("csv", 2), ("mp4", 1), ("zip", 1), ("dll", 2),
+    ];
+
+    private static readonly string[] Tops = ["src", "tests", "docs", "assets", "node_modules", "Projects/SotoLabs", "Projects/Other", "Scripts", "Downloads"];
+
+    /// <summary>Deterministic dev-like tree: ~8% folders, files spread across nested folders.</summary>
+    public static List<FileEntry> Generate(int count)
+    {
+        var rng = new Random(42);
+        var entries = new List<FileEntry>(count);
+        var dirs = new List<string>();
+        var weightTotal = Extensions.Sum(e => e.Weight);
+        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+
+        void AddDir(string path)
+        {
+            if (path.Length == 0 || !seen.Add(path)) return;
+            AddDir(EntryPath.Parent(path));
+            entries.Add(new FileEntry("bench", EntryPath.Parent(path), EntryPath.Name(path), true));
+            dirs.Add(path);
+        }
+
+        foreach (var t in Tops) AddDir(t);
+        while (entries.Count < count)
+        {
+            if (rng.Next(100) < 8 || dirs.Count < 20)
+            {
+                var parent = dirs[rng.Next(dirs.Count)];
+                var depth = parent.Count(c => c == '/');
+                if (depth < 7) AddDir($"{parent}/{Words[rng.Next(Words.Length)]}{(rng.Next(3) == 0 ? rng.Next(100).ToString() : "")}");
+                continue;
+            }
+
+            var dir = dirs[rng.Next(dirs.Count)];
+            var pick = rng.Next(weightTotal);
+            var ext = Extensions[0].Ext;
+            foreach (var (e, w) in Extensions)
+            {
+                if (pick < w)
+                {
+                    ext = e;
+                    break;
+                }
+
+                pick -= w;
+            }
+
+            var word = Words[rng.Next(Words.Length)];
+            var name = rng.Next(4) switch
+            {
+                0 => $"{char.ToUpperInvariant(word[0])}{word[1..]}{char.ToUpperInvariant(Words[rng.Next(Words.Length)][0])}{Words[rng.Next(Words.Length)][1..]}.{ext}",
+                1 => $"{word}_{rng.Next(1000)}.{ext}",
+                2 => $"{word}-{2015 + rng.Next(12)}.{ext}",
+                _ => $"{word}.{ext}",
+            };
+            if (!seen.Add(dir + "/" + name)) continue;
+            // Sizes: mostly small, a long tail of large media.
+            var size = ext is "mp4" or "zip" or "jpg" or "png" or "pdf"
+                ? (long)(Math.Exp(rng.NextDouble() * 10) * 2000)
+                : (long)(Math.Exp(rng.NextDouble() * 8) * 20);
+            entries.Add(new FileEntry("bench", dir, name, false) { Size = size, ModifiedMs = now - (long)(rng.NextDouble() * 730) * 86_400_000L });
+        }
+
+        return entries;
+    }
+}

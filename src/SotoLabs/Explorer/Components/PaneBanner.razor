@@ -1,0 +1,179 @@
+@* Messages above a pane: access problems (with Reconnect / Relocate), the active filter, and
+   search progress with exactly what was and wasn't searched. *@
+
+@if (Pane.Error is not null || NeedsPermission)
+{
+    <div class="sx-banner sx-banner-warn" role="alert">
+        <Icon Name="@(Pane.ErrorKind == FsErrorKind.PermissionDenied || NeedsPermission ? "lock" : "warning")" Size="14" />
+        <span>@ErrorText</span>
+        @if (Mount is { Kind: MountKind.Handle } && (NeedsPermission || Pane.ErrorKind is FsErrorKind.PermissionDenied or FsErrorKind.Unavailable))
+        {
+            <button type="button" class="sx-btn sx-btn-primary sx-btn-small" @onclick="OnReconnect">Reconnect</button>
+        }
+        @if (Mount is { Kind: MountKind.Handle } && Pane.ErrorKind is FsErrorKind.NotFound or FsErrorKind.Unavailable && Pane.Location.Path.Length == 0)
+        {
+            <button type="button" class="sx-btn sx-btn-small" @onclick="OnRelocate">Relocate…</button>
+        }
+    </div>
+}
+
+@if (Pane.FilterText.Length > 0)
+{
+    <div class="sx-banner" role="status">
+        <Icon Name="search" Size="12" />
+        <span>Filter <strong>@Pane.FilterText</strong> — @Pane.View.Count.ToString("N0") of @Pane.SourceCount.ToString("N0") items</span>
+        @if (Pane.Filter is { Errors.Count: > 0 } f)
+        {
+            <span class="sx-warn-text">@string.Join("; ", f.Errors)</span>
+        }
+        <button type="button" class="sx-link" @onclick="OnClearFilter">Clear (Esc)</button>
+    </div>
+}
+
+@if (Pane.Location.IsSearch && Pane.Search is { } run)
+{
+    <div class="sx-banner sx-search-banner @(run.IsRunning ? "sx-running" : "")" role="status">
+        <Icon Name="@(run.Content ? "doc" : "search")" Size="12" />
+        <span class="sx-search-status">@StatusText</span>
+        <span class="sx-fill"></span>
+        @if (run.IsRunning)
+        {
+            <button type="button" class="sx-link" @onclick="OnCancelSearch">Cancel (Esc)</button>
+        }
+        else
+        {
+            <button type="button" class="sx-link" @onclick="OnSaveSearch">Save search</button>
+        }
+        @if (run.Coverage.Count > 0 || run.Errors.Count > 0)
+        {
+            <button type="button" class="sx-link" aria-expanded="@(showCoverage ? "true" : "false")" @onclick="() => showCoverage = !showCoverage">
+                @(showCoverage ? "Hide details" : CoverageSummary(run))
+            </button>
+        }
+    </div>
+    @if (run.Errors.Count > 0)
+    {
+        <div class="sx-banner sx-banner-warn" role="alert"><Icon Name="warning" Size="12" /> @string.Join(" · ", run.Errors.Take(3))</div>
+    }
+    @if (showCoverage)
+    {
+        <ul class="sx-coverage">
+            @foreach (var c in run.Coverage)
+            {
+                <li>
+                    <strong>@c.RootName</strong>:
+                    @MethodText(c)
+                    @if (c.Scanned > 0)
+                    {
+                        <span> · @c.Scanned.ToString("N0") entries</span>
+                    }
+                    @if (c.Excluded > 0)
+                    {
+                        <span> · @c.Excluded.ToString("N0") excluded folders skipped</span>
+                    }
+                    @if (c.Errors > 0)
+                    {
+                        <span class="sx-warn-text"> · @c.Errors.ToString("N0") unreadable</span>
+                    }
+                    @if (c.Note is not null)
+                    {
+                        <span class="sx-muted"> — @c.Note</span>
+                    }
+                </li>
+            }
+        </ul>
+    }
+    @if (!run.Content && Pane.Location.Scope != SearchScope.CurrentFolder && IndexStatus is { State: IndexState.NotIndexed } && Mount is { IsAvailable: true, Kind: MountKind.Handle })
+    {
+        <div class="sx-banner sx-banner-hint">
+            <Icon Name="info" Size="12" />
+            <span>This location isn't indexed, so each search reads folders live.</span>
+            <button type="button" class="sx-link" @onclick="OnBuildIndex">Build index</button>
+        </div>
+    }
+    @if (CurrentMatches is { Count: > 0 } matches)
+    {
+        <ul class="sx-matches" aria-label="Matches in the selected file">
+            @foreach (var m in matches.Take(6))
+            {
+                <li>
+                    <span class="sx-match-line">@m.Line</span>
+                    <span class="sx-match-text">@Before(m)<mark>@Hit(m)</mark>@After(m)</span>
+                </li>
+            }
+            @if (matches.Count > 6)
+            {
+                <li class="sx-muted">… @(matches.Count - 6) more in this file (open it with Space)</li>
+            }
+        </ul>
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public PaneState Pane { get; set; } = default!;
+    [Parameter] public MountedLocation? Mount { get; set; }
+    [Parameter] public string? StatusText { get; set; }
+    [Parameter] public IndexStatus? IndexStatus { get; set; }
+    [Parameter] public IReadOnlyList<ContentMatch>? CurrentMatches { get; set; }
+    [Parameter] public Func<string, string> RootName { get; set; } = id => id;
+    [Parameter] public EventCallback OnReconnect { get; set; }
+    [Parameter] public EventCallback OnRelocate { get; set; }
+    [Parameter] public EventCallback OnCancelSearch { get; set; }
+    [Parameter] public EventCallback OnSaveSearch { get; set; }
+    [Parameter] public EventCallback OnClearFilter { get; set; }
+    [Parameter] public EventCallback OnBuildIndex { get; set; }
+
+    private bool showCoverage;
+
+    private bool NeedsPermission => !Pane.Location.IsEmpty && !Pane.Location.IsSearch && Mount is { Status: MountStatus.NeedsPermission };
+
+    private string ErrorText
+    {
+        get
+        {
+            var name = Mount?.DisplayName ?? "This location";
+            if (NeedsPermission || Pane.ErrorKind == FsErrorKind.PermissionDenied)
+                return $"{name} needs read permission again (browsers ask after a reload). Reconnect grants read-only access.";
+            return Pane.ErrorKind switch
+            {
+                FsErrorKind.NotFound when Pane.Location.Path.Length == 0 => $"{name} can't be found. It may have been moved, renamed or deleted — Relocate to pick it again.",
+                FsErrorKind.NotFound => "This folder no longer exists. It may have been moved or deleted.",
+                FsErrorKind.NotADirectory => "This path is a file, not a folder.",
+                FsErrorKind.Unavailable => $"{name} is unavailable: {Pane.Error}",
+                _ => "The folder could not be read: " + Pane.Error,
+            };
+        }
+    }
+
+    private static string MethodText(SearchCoverage c) => c.Method switch
+    {
+        "index" => "searched the index" + (c.IndexBuiltAt is { } at ? $" (built {Format.Ago(at, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())})" : "") + (c.Complete ? "" : ", incomplete"),
+        "live" => c.Complete ? "read live" : "read live, incomplete",
+        "listing" => "current folder",
+        "skipped" => "not searched",
+        _ => c.Method,
+    };
+
+    private static string CoverageSummary(SearchRun run)
+    {
+        var skipped = run.Coverage.Count(c => c.Method == "skipped");
+        var incomplete = run.Coverage.Count(c => !c.Complete && c.Method != "skipped");
+        if (skipped > 0) return $"{skipped} location{(skipped == 1 ? "" : "s")} not searched — details";
+        if (incomplete > 0) return "Incomplete — details";
+        return "What was searched";
+    }
+
+    private static string Before(ContentMatch m) => m.Snippet[..Math.Clamp(m.MatchStart, 0, m.Snippet.Length)];
+
+    private static string Hit(ContentMatch m)
+    {
+        var start = Math.Clamp(m.MatchStart, 0, m.Snippet.Length);
+        return m.Snippet.Substring(start, Math.Clamp(m.MatchLength, 0, m.Snippet.Length - start));
+    }
+
+    private static string After(ContentMatch m)
+    {
+        var end = Math.Clamp(m.MatchStart + m.MatchLength, 0, m.Snippet.Length);
+        return m.Snippet[end..];
+    }
+}

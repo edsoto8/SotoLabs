@@ -1,0 +1,312 @@
+@* Details, List and Grid views of a pane. Rows are virtualized (fixed height), so the cursor is
+   kept visible by scrolling to index × row height; keyboard handling lives in the page's
+   command system, not here. *@
+@implements IAsyncDisposable
+@inject ExplorerInterop Interop
+@inject IReadOnlyFileSystem FileSystem
+
+<div class="sx-list sx-mode-@Mode.ToString().ToLowerInvariant() @(Active ? "sx-active" : "")" role="listbox"
+     aria-multiselectable="true" aria-label="@Label" aria-activedescendant="@ActiveDescendant"
+     tabindex="0" data-focus-target @ref="container" style="@ColumnStyle">
+    @if (Mode == ViewMode.Details)
+    {
+        <div class="sx-header" role="presentation" @ref="header">
+            @foreach (var col in VisibleColumns)
+            {
+                var sort = ColumnSetting.SortFor(col.Column);
+                var sorted = Pane.Sort.Column == sort;
+                <div class="sx-hcell sx-c-@col.Column.ToString().ToLowerInvariant()" role="presentation">
+                    <button type="button" class="sx-hbtn" tabindex="-1" @onclick="() => OnSort.InvokeAsync(sort)"
+                            title="Sort by @ColumnSetting.Title(col.Column)">
+                        @ColumnSetting.Title(col.Column)
+                        @if (sorted)
+                        {
+                            <span class="sx-sort" aria-hidden="true">@(Pane.Sort.Descending ? "▾" : "▴")</span>
+                        }
+                    </button>
+                    <span class="sx-col-resizer" data-col="@col.Column" data-width="@col.Width" title="Drag to resize"></span>
+                </div>
+            }
+        </div>
+    }
+
+    @if (Pane.View.Count == 0)
+    {
+        <div class="sx-empty" role="presentation">@EmptyText</div>
+    }
+    else if (Mode == ViewMode.Grid)
+    {
+        <Virtualize Items="gridRows" ItemSize="(float)TileHeight" OverscanCount="4" Context="row">
+            <div class="sx-grid-row" role="presentation" style="height:@(TileHeight)px">
+                @for (var i = row * gridColumns; i < Math.Min(Pane.View.Count, (row + 1) * gridColumns); i++)
+                {
+                    var index = i;
+                    var e = Pane.View[index];
+                    <div id="@RowId(index)" class="sx-tile @RowClass(e, index)" role="option" aria-selected="@Selected(e, index)"
+                         title="@e.Name" @onclick="args => Click(index, args)" @ondblclick="() => OnRowOpen.InvokeAsync(index)"
+                         @oncontextmenu="args => ContextMenu(index, args)" @oncontextmenu:preventDefault="true">
+                        <div class="sx-tile-art">
+                            @if (Settings.Thumbnails && e.Kind == FileKind.Image && FileKinds.PreviewFor(e) == PreviewKind.Image && (e.Size ?? 0) < 25L * 1024 * 1024)
+                            {
+                                <Thumbnail Entry="e" Owner="@ThumbOwner" />
+                            }
+                            else
+                            {
+                                <Icon Name="@FileKinds.IconFor(e.Kind)" Size="40" Class="@IconClass(e)" />
+                            }
+                        </div>
+                        <div class="sx-tile-name"><HighlightedText Text="@e.Name" Ranges="Pane.HighlightsFor(e)" /></div>
+                    </div>
+                }
+            </div>
+        </Virtualize>
+    }
+    else
+    {
+        <Virtualize Items="Pane.ViewCollection" ItemSize="(float)RowHeight" OverscanCount="15" Context="e">
+            @{
+                var index = Pane.IndexOf(e);
+            }
+            <div id="@RowId(index)" class="sx-row @RowClass(e, index)" role="option" aria-selected="@Selected(e, index)"
+                 @onclick="args => Click(index, args)" @ondblclick="() => OnRowOpen.InvokeAsync(index)"
+                 @oncontextmenu="args => ContextMenu(index, args)" @oncontextmenu:preventDefault="true">
+                @if (Mode == ViewMode.List)
+                {
+                    <span class="sx-cell sx-c-name">
+                        @if (Settings.ShowIcons)
+                        {
+                            <Icon Name="@FileKinds.IconFor(e.Kind)" Class="@IconClass(e)" />
+                        }
+                        <span class="sx-name"><HighlightedText Text="@e.Name" Ranges="Pane.HighlightsFor(e)" /></span>
+                        @if (ShowLocation)
+                        {
+                            <span class="sx-inline-loc">@LocationText(e)</span>
+                        }
+                    </span>
+                }
+                else
+                {
+                    @foreach (var col in VisibleColumns)
+                    {
+                        @switch (col.Column)
+                        {
+                            case ListColumn.Name:
+                                <span class="sx-cell sx-c-name">
+                                    @if (Settings.ShowIcons)
+                                    {
+                                        <Icon Name="@FileKinds.IconFor(e.Kind)" Class="@IconClass(e)" />
+                                    }
+                                    <span class="sx-name"><HighlightedText Text="@e.Name" Ranges="Pane.HighlightsFor(e)" /></span>
+                                </span>
+                                break;
+                            case ListColumn.Extension:
+                                <span class="sx-cell sx-c-extension">@e.Extension</span>
+                                break;
+                            case ListColumn.Type:
+                                <span class="sx-cell sx-c-type">@FileKinds.Describe(e)</span>
+                                break;
+                            case ListColumn.Size:
+                                <span class="sx-cell sx-c-size">@(e.IsDirectory ? "" : e.MetadataError ? "—" : Format.Size(e.Size))</span>
+                                break;
+                            case ListColumn.Modified:
+                                <span class="sx-cell sx-c-modified">@Format.Date(e.ModifiedMs)</span>
+                                break;
+                            case ListColumn.Location:
+                                <span class="sx-cell sx-c-location" title="@LocationText(e)">@LocationText(e)</span>
+                                break;
+                        }
+                    }
+                }
+            </div>
+        </Virtualize>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public PaneState Pane { get; set; } = default!;
+    [Parameter] public int PaneIndex { get; set; }
+    [Parameter] public bool Active { get; set; }
+    [Parameter, EditorRequired] public ExplorerSettings Settings { get; set; } = default!;
+    [Parameter] public bool ShowLocation { get; set; }
+    [Parameter] public Func<FileEntry, string> LocationText { get; set; } = e => e.ParentPath;
+    [Parameter] public string EmptyText { get; set; } = "This folder is empty.";
+    [Parameter] public string Label { get; set; } = "Files";
+
+    /// <summary>Changes whenever anything shown here changes; rendering is skipped otherwise.</summary>
+    [Parameter] public long RenderKey { get; set; }
+
+    /// <summary>The page's DotNetObjectReference (receives OnColumnResized and OnGridWidth).</summary>
+    [Parameter] public object? Callbacks { get; set; }
+
+    [Parameter] public EventCallback<RowClick> OnRowClick { get; set; }
+    [Parameter] public EventCallback<int> OnRowOpen { get; set; }
+    [Parameter] public EventCallback<RowContextMenu> OnRowContextMenu { get; set; }
+    [Parameter] public EventCallback<SortColumn> OnSort { get; set; }
+
+    private ElementReference container;
+    private ElementReference header;
+    private bool headerInitialized;
+    private bool widthObserved;
+    private long renderedKey = -1;
+    private int gridColumns = 1;
+    private List<int> gridRows = [];
+    private double gridWidth;
+
+    public ViewMode Mode => Pane.ViewMode == ViewMode.Columns ? ViewMode.Details : Pane.ViewMode;
+
+    public double RowHeight => Settings.Density == Density.Compact ? 24 : 30;
+
+    public double TileHeight => Settings.Density == Density.Compact ? 104 : 120;
+
+    private double TileWidth => Settings.Density == Density.Compact ? 104 : 120;
+
+    public double HeaderHeight => Mode == ViewMode.Details ? RowHeight + 2 : 0;
+
+    /// <summary>Items per grid row (1 outside Grid view).</summary>
+    public int GridColumns => Mode == ViewMode.Grid ? gridColumns : 1;
+
+    private string ThumbOwner => $"thumbs-{Pane.Id}";
+
+    private IEnumerable<ColumnSetting> VisibleColumns =>
+        Settings.Columns.Where(c => c.Visible || (c.Column == ListColumn.Location && ShowLocation));
+
+    private string ColumnStyle
+    {
+        get
+        {
+            if (Mode != ViewMode.Details) return "";
+            var cols = VisibleColumns.ToList();
+            var vars = string.Concat(cols.Select(c => $"--sx-col-{c.Column}:{c.Width}px;"));
+            return vars + "--sx-cols:" + string.Join(' ', cols.Select(c => c.Column == ListColumn.Name ? "minmax(var(--sx-col-Name), 1fr)" : $"var(--sx-col-{c.Column})")) + ";";
+        }
+    }
+
+    private string? ActiveDescendant => Pane.Cursor >= 0 && Pane.Cursor < Pane.View.Count ? RowId(Pane.Cursor) : null;
+
+    private string RowId(int index) => $"sx-r{PaneIndex}-{index}";
+
+    private string RowClass(FileEntry e, int index)
+    {
+        var selected = Pane.IsSelected(e) || (Pane.SelectedCount == 0 && index == Pane.Cursor);
+        return (selected ? "sx-selected " : "") + (index == Pane.Cursor ? "sx-cursor " : "") + (e.IsHidden ? "sx-hidden-entry" : "");
+    }
+
+    private string Selected(FileEntry e, int index) =>
+        (Pane.IsSelected(e) || (Pane.SelectedCount == 0 && index == Pane.Cursor)) ? "true" : "false";
+
+    private static string IconClass(FileEntry e) => $"sx-k-{e.Kind.ToString().ToLowerInvariant()}";
+
+    protected override void OnParametersSet()
+    {
+        if (Mode == ViewMode.Grid)
+        {
+            var rows = (Pane.View.Count + gridColumns - 1) / Math.Max(1, gridColumns);
+            if (gridRows.Count != rows) gridRows = Enumerable.Range(0, rows).ToList();
+        }
+    }
+
+    protected override bool ShouldRender()
+    {
+        if (RenderKey == renderedKey) return false;
+        renderedKey = RenderKey;
+        return true;
+    }
+
+    /// <summary>Forces the next render (grid width changes).</summary>
+    private void Invalidate()
+    {
+        renderedKey = -1;
+        StateHasChanged();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (Callbacks is null || !Interop.Ready) return;
+        if (Mode == ViewMode.Details && !headerInitialized)
+        {
+            headerInitialized = true;
+            await Interop.InitColumnResizeAsync(header, Callbacks);
+        }
+
+        if (Mode != ViewMode.Details) headerInitialized = false;
+
+        if (Mode == ViewMode.Grid && !widthObserved)
+        {
+            widthObserved = true;
+            self ??= Microsoft.JSInterop.DotNetObjectReference.Create(this);
+            UpdateGrid(await Interop.ElementWidthAsync(container));
+            await Interop.ObserveWidthAsync(container, self, nameof(OnWidth));
+        }
+    }
+
+    private Microsoft.JSInterop.DotNetObjectReference<FileView>? self;
+
+    [Microsoft.JSInterop.JSInvokable]
+    public void OnWidth(double width) => UpdateGrid(width);
+
+    /// <summary>Recomputes the grid column count for a list width.</summary>
+    public void UpdateGrid(double width)
+    {
+        gridWidth = width;
+        var columns = Math.Max(1, (int)((width - 8) / TileWidth));
+        if (columns == gridColumns && gridRows.Count == (Pane.View.Count + columns - 1) / columns) return;
+        gridColumns = columns;
+        gridRows = Enumerable.Range(0, (Pane.View.Count + columns - 1) / columns).ToList();
+        Invalidate();
+    }
+
+    public async Task EnsureCursorVisibleAsync()
+    {
+        if (Pane.Cursor < 0 || !Interop.Ready) return;
+        if (Mode == ViewMode.Grid)
+        {
+            Pane.ScrollTop = await Interop.EnsureRowVisibleAsync(container, Pane.Cursor / Math.Max(1, gridColumns), TileHeight, 0);
+        }
+        else
+        {
+            Pane.ScrollTop = await Interop.EnsureRowVisibleAsync(container, Pane.Cursor, RowHeight, HeaderHeight);
+        }
+    }
+
+    public async Task<int> PageRowsAsync() =>
+        Mode == ViewMode.Grid
+            ? await Interop.PageRowsAsync(container, TileHeight, 0) * Math.Max(1, gridColumns)
+            : await Interop.PageRowsAsync(container, RowHeight, HeaderHeight);
+
+    public async Task<double> GetScrollTopAsync() => Interop.Ready ? await Interop.GetScrollTopAsync(container) : 0;
+
+    public async Task SetScrollTopAsync(double value)
+    {
+        if (Interop.Ready) await Interop.SetScrollTopAsync(container, value);
+    }
+
+    public async Task FocusAsync()
+    {
+        if (Interop.Ready) await Interop.FocusElementAsync(container);
+    }
+
+    private Task Click(int index, MouseEventArgs args) =>
+        OnRowClick.InvokeAsync(new RowClick(index, args.CtrlKey || args.MetaKey, args.ShiftKey, args.Detail));
+
+    private Task ContextMenu(int index, MouseEventArgs args) =>
+        OnRowContextMenu.InvokeAsync(new RowContextMenu(index, args.ClientX, args.ClientY));
+
+    public async ValueTask DisposeAsync()
+    {
+        self?.Dispose();
+        try
+        {
+            await FileSystem.ReleaseObjectUrlsAsync(ThumbOwner);
+        }
+        catch (Microsoft.JSInterop.JSDisconnectedException)
+        {
+        }
+        catch (InvalidOperationException)
+        {
+        }
+    }
+
+    public sealed record RowClick(int Index, bool Toggle, bool Range, long Detail);
+
+    public sealed record RowContextMenu(int Index, double X, double Y);
+}
