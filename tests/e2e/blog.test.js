@@ -277,7 +277,9 @@ test("the real release publish leaves out every draft in content/blog/posts", as
         assert.ok(!fs.existsSync(path.join(data, "posts", `${slug}.json`)), `${slug}.json was published`);
         assert.ok(!fs.existsSync(path.join(data, "assets", slug)), `${slug} assets were published`);
     }
-    assert.ok(!fs.existsSync(path.join(data, ".blogbuilder")), "the generator's marker file was published");
+    // Only generated content is published (no marker or stray files).
+    const unexpected = fs.readdirSync(data).filter(name => !["index.json", "index.json.br", "index.json.gz", "posts", "assets"].includes(name));
+    assert.deepEqual(unexpected, [], "blog-data holds only index.json, posts/ and assets/");
 
     // And the published app answers those URLs with not found.
     const { page, context } = await open(`blog/${drafts[0]}`, { base: plainUrl });
