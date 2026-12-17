@@ -51,10 +51,19 @@
 - **Accessibility** follows ARIA listbox/tree/dialog patterns and full keyboard operation, but it has
   not been audited with a screen reader.
 
+## Known defects
+
+- Rarely (once in about 16 automated runs), Enter in the search box during a content search left
+  focus outside the result list; click the list or press `F6` to recover. Not yet reproduced reliably.
+- Cancelling a search waits for the folder currently being read to finish its metadata reads, which
+  can take seconds on slow storage.
+
 ## Testing gaps
 
 - The real OS folder picker and real permission prompts are **not** exercised by automated tests; the
   end-to-end tests use an OPFS-backed mock of `showDirectoryPicker`.
 - Firefox and Safari were not tested; their support in the
   [compatibility matrix](browser-compatibility.md) is based on documented API support.
+- Drag-and-drop of folders, PDF/audio/video previews and keyboard lock in full screen are not
+  covered by the e2e suite.
 - Benchmarks use OPFS and in-memory data, not real disks.

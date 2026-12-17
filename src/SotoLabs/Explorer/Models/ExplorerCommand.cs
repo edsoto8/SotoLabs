@@ -49,6 +49,12 @@ public sealed class ExplorerCommand
     /// <summary>The shortcut also works while typing in a text field (Ctrl+K, Ctrl+P, F-keys...).</summary>
     public bool AllowInInputs { get; init; }
 
+    /// <summary>
+    /// The command moves focus into a text field (search box, address bar, palette). Letters typed
+    /// before that focus arrives are held and delivered to the field instead of the file list.
+    /// </summary>
+    public bool FocusesInput { get; init; }
+
     /// <summary>Only bound when Vim navigation mode is on.</summary>
     public bool Vim { get; init; }
 

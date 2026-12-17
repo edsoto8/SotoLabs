@@ -331,15 +331,19 @@ public class KeyboardShortcutServiceTests
     // ---- BuildBindings --------------------------------------------------------------------
 
     private static ExplorerCommand Cmd(string id, string[] keys, string[]? mac = null, string context = Ctx.Global, bool vim = false,
-        bool inputs = false) =>
-        new() { Id = id, Title = id, Keys = keys, MacKeys = mac, Context = context, Vim = vim, AllowInInputs = inputs, Execute = _ => Task.CompletedTask };
+        bool inputs = false, bool focus = false) =>
+        new()
+        {
+            Id = id, Title = id, Keys = keys, MacKeys = mac, Context = context, Vim = vim, AllowInInputs = inputs, FocusesInput = focus,
+            Execute = _ => Task.CompletedTask,
+        };
 
     private static readonly ExplorerCommand[] Commands =
     [
         Cmd("nav.back", ["alt+arrowleft", "mod+["]),
         Cmd("list.down", ["arrowdown", "j"], context: Ctx.List),
         Cmd("list.top", ["home", "g g"], context: Ctx.List),
-        Cmd("search.focus", ["/", "mod+f"], inputs: true),
+        Cmd("search.focus", ["/", "mod+f"], inputs: true, focus: true),
         Cmd("vim.left", ["h"], context: Ctx.List, vim: true),
         Cmd("copy", ["ctrl+c"]),
         Cmd("palette", ["mod+shift+p"], mac: ["mod+shift+p", "f1"], inputs: true),
@@ -425,6 +429,15 @@ public class KeyboardShortcutServiceTests
         Assert.All(b.Where(x => x.Command == "list.down"), x => Assert.Equal(Ctx.List, x.Context));
         Assert.All(b.Where(x => x.Command == "search.focus"), x => Assert.True(x.AllowInInputs));
         Assert.All(b.Where(x => x.Command == "nav.back"), x => Assert.False(x.AllowInInputs));
+    }
+
+    [Fact]
+    public void Bindings_carry_whether_the_command_moves_focus_into_a_text_field()
+    {
+        var b = Build();
+        Assert.Contains(b, x => x.Command == "search.focus");
+        Assert.All(b.Where(x => x.Command == "search.focus"), x => Assert.True(x.FocusesInput));
+        Assert.All(b.Where(x => x.Command != "search.focus"), x => Assert.False(x.FocusesInput));
     }
 
     [Fact]

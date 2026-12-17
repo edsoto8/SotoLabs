@@ -63,7 +63,9 @@ src/SotoLabs/
 - **Keyboard**: every action is an `ExplorerCommand` in `CommandRegistry`. `KeyboardShortcutService`
   turns defaults + user overrides into a binding table sent to `keys.js`, which matches key events
   synchronously (so it can `preventDefault`) and invokes the command in .NET. Context comes from the
-  focused region (`data-region`).
+  focused region (`data-region`). Commands flagged `FocusesInput` (search, address bar, palette)
+  make `keys.js` hold letters typed before the .NET round trip moves focus, then insert them into
+  the focused field, so fast typing after a shortcut is not lost to type-to-find.
 
 ## Page state and rendering
 

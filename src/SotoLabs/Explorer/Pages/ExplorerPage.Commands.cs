@@ -9,7 +9,7 @@ public partial class ExplorerPage
 {
     private void Add(string id, string title, string category, Func<CommandInvocation, Task> run, string[]? keys = null, string[]? mac = null,
         string context = Ctx.Global, bool inputs = false, bool palette = true, Func<bool>? when = null, string? keywords = null,
-        string description = "", bool vim = false)
+        string description = "", bool vim = false, bool focus = false)
     {
         Commands.Register(new ExplorerCommand
         {
@@ -21,6 +21,7 @@ public partial class ExplorerPage
             MacKeys = mac,
             Context = context,
             AllowInInputs = inputs,
+            FocusesInput = focus,
             InPalette = palette,
             IsAvailable = when,
             Keywords = keywords,
@@ -53,7 +54,7 @@ public partial class ExplorerPage
         Add("nav.address", "Edit address", "Navigation", async _ =>
         {
             if (addressRef is not null) await addressRef.BeginEditAsync();
-        }, ["mod+l", "alt+d"], keywords: "path location breadcrumb type path");
+        }, ["mod+l", "alt+d"], keywords: "path location breadcrumb type path", focus: true);
         Add("nav.locations", "Go to all locations", "Navigation", _ => GoAsync(Pane, PaneLocation.None), ["alt+home"], keywords: "home start mounted");
         Add("nav.startup", "Go to startup location", "Navigation", async _ =>
         {
@@ -62,19 +63,19 @@ public partial class ExplorerPage
         }, ["g h"], context: Ctx.List, vim: true, palette: false);
 
         // ---- palette & search ----
-        Add("palette.commands", "Show all commands", "General", _ => OpenPaletteAsync("commands"), ["mod+k", "mod+shift+p"], inputs: true, palette: false);
-        Add("palette.quickOpen", "Quick Open file or folder", "General", _ => OpenPaletteAsync("files"), ["mod+p", "mod+e"], inputs: true, keywords: "go to file find jump");
-        Add("palette.bookmarks", "Go to bookmark", "Bookmarks", _ => OpenPaletteAsync("files", "@"), ["mod+shift+b"], inputs: true);
-        Add("palette.vimQuickOpen", "Quick Open (Vim)", "General", _ => OpenPaletteAsync("files"), ["f"], context: Ctx.List, vim: true, palette: false);
-        Add("palette.vimBookmarks", "Go to bookmark (Vim)", "Bookmarks", _ => OpenPaletteAsync("files", "@"), ["b"], context: Ctx.List, vim: true, palette: false);
+        Add("palette.commands", "Show all commands", "General", _ => OpenPaletteAsync("commands"), ["mod+k", "mod+shift+p"], inputs: true, palette: false, focus: true);
+        Add("palette.quickOpen", "Quick Open file or folder", "General", _ => OpenPaletteAsync("files"), ["mod+p", "mod+e"], inputs: true, keywords: "go to file find jump", focus: true);
+        Add("palette.bookmarks", "Go to bookmark", "Bookmarks", _ => OpenPaletteAsync("files", "@"), ["mod+shift+b"], inputs: true, focus: true);
+        Add("palette.vimQuickOpen", "Quick Open (Vim)", "General", _ => OpenPaletteAsync("files"), ["f"], context: Ctx.List, vim: true, palette: false, focus: true);
+        Add("palette.vimBookmarks", "Go to bookmark (Vim)", "Bookmarks", _ => OpenPaletteAsync("files", "@"), ["b"], context: Ctx.List, vim: true, palette: false, focus: true);
         Add("search.here", "Search this folder and subfolders", "Search", _ => FocusSearchAsync(SearchScope.Subtree, false), ["mod+f"], inputs: true,
-            keywords: "find filter");
+            keywords: "find filter", focus: true);
         Add("search.all", "Search all locations", "Search", _ => FocusSearchAsync(SearchScope.AllLocations, false), ["mod+shift+f"], inputs: true,
-            keywords: "find everywhere global");
+            keywords: "find everywhere global", focus: true);
         Add("search.filter", "Filter current folder", "Search", _ => FocusSearchAsync(SearchScope.CurrentFolder, false), ["mod+alt+f", "/"],
-            keywords: "narrow type to filter");
+            keywords: "narrow type to filter", focus: true);
         Add("search.content", "Search file contents", "Search", _ => FocusSearchAsync(null, true), ["mod+shift+h"], inputs: true,
-            keywords: "grep text inside find in files");
+            keywords: "grep text inside find in files", focus: true);
         Add("search.cancel", "Cancel search", "Search", Sync(() => FileSearchService.Cancel(Pane.Search)), when: () => Pane.Search?.IsRunning == true);
         Add("search.save", "Save this search…", "Search", Sync(() => OpenBookmarkDialog(null, search: true)), when: () => Pane.Location.IsSearch);
         Add("search.syntax", "Search syntax reference", "Help", Sync(() => OpenHelp("search")), keywords: "operators ext: size: modified:");

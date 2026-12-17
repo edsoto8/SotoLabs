@@ -3,7 +3,7 @@ using SotoLabs.Explorer.Models;
 namespace SotoLabs.Explorer.Services;
 
 /// <summary>A resolved key binding sent to keys.js.</summary>
-public sealed record KeyBinding(string Combo, string Command, string Context, bool AllowInInputs);
+public sealed record KeyBinding(string Combo, string Command, string Context, bool AllowInInputs, bool FocusesInput = false);
 
 public sealed record ShortcutConflict(string Combo, string Context, IReadOnlyList<string> Commands);
 
@@ -46,7 +46,7 @@ public sealed class KeyboardShortcutService
                 // Default Vim-style keys (bare letters, "/" and sequences) only apply in Vim mode so
                 // they never steal type-to-find; keys the user assigned always apply.
                 if (!vimMode && !custom && IsVimCombo(normalized)) continue;
-                bindings.Add(new KeyBinding(normalized, command.Id, command.Context, command.AllowInInputs));
+                bindings.Add(new KeyBinding(normalized, command.Id, command.Context, command.AllowInInputs, command.FocusesInput));
             }
         }
 

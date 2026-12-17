@@ -13,6 +13,10 @@
 //  * Unmatched printable keys in the file list become type-to-find.
 //  * Key repeats are dropped while two commands are still in flight, so holding an arrow key
 //    never leaves a backlog after release.
+//  * After a command that moves focus into a text field (search, address bar, palette), letters
+//    typed before the focus arrives are held and then put into that field, in order, instead of
+//    leaking into type-to-find. They are released when focus lands, when the command finishes, or
+//    after a second at most.
 
 const state = {
     dotnet: null,
@@ -21,6 +25,7 @@ const state = {
     prefixes: new Set(),  // first steps of sequences ("g")
     pending: null,        // { combo, timer }
     inflight: 0,
+    held: null,           // { chars, timer } while a focus-moving command runs
     root: null,
     savedFocus: null,
     disposers: [],
@@ -32,6 +37,9 @@ export function init(root, dotnet) {
     state.dotnet = dotnet;
     state.isMac = /Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent || "");
     listen(window, "keydown", onKeyDown, true);
+    listen(document, "focusin", e => {
+        if (state.held && isTextInput(e.target)) queueMicrotask(releaseHeld); // after focus() + select()
+    }, true);
     const media = window.matchMedia?.("(prefers-color-scheme: dark)");
     if (media) {
         const onTheme = () => dotnet.invokeMethodAsync("OnSystemThemeChanged", media.matches);
@@ -54,10 +62,12 @@ function listen(target, type, handler, capture) {
 export function dispose() {
     state.disposers.splice(0).forEach(d => d());
     clearPending();
+    if (state.held) clearTimeout(state.held.timer);
+    state.held = null;
     state.dotnet = null;
 }
 
-/** bindings: [{ combo, command, context, allowInInputs }] */
+/** bindings: [{ combo, command, context, allowInInputs, focusesInput }] */
 export function setBindings(bindings) {
     state.bindings.clear();
     state.prefixes.clear();
@@ -141,6 +151,16 @@ function onKeyDown(e) {
     const region = regionOf(target);
     let combo = comboOf(e);
 
+    if (state.held) {
+        if (!inInput && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+            e.preventDefault();
+            e.stopPropagation();
+            state.held.chars += e.key;
+            return;
+        }
+        releaseHeld(); // any other key: deliver what is held first so order is kept
+    }
+
     // Sequences (Vim "g g", "g h"): only outside text fields.
     if (!inInput && state.pending) {
         const sequence = `${state.pending.combo} ${combo}`;
@@ -177,9 +197,40 @@ function run(e, binding, region) {
     e.stopPropagation();
     if (e.repeat && state.inflight > 1) return;
     state.inflight++;
+    const hold = binding.focusesInput && !isTextInput(e.target);
+    if (hold) {
+        if (state.held) releaseHeld();
+        state.held = { chars: "", timer: setTimeout(releaseHeld, 1000) };
+    }
     state.dotnet.invokeMethodAsync("OnCommand", binding.command, region.name, region.pane)
         .catch(() => { })
-        .finally(() => { state.inflight--; });
+        .finally(() => {
+            state.inflight--;
+            if (hold) setTimeout(releaseHeld, 0);
+        });
+}
+
+/** Delivers letters held during a focus-moving command to wherever focus is now. */
+function releaseHeld() {
+    const held = state.held;
+    if (!held) return;
+    state.held = null;
+    clearTimeout(held.timer);
+    if (!held.chars) return;
+    const el = document.activeElement;
+    if (isTextInput(el) && el.tagName !== "SELECT" && !el.isContentEditable) {
+        try {
+            el.setRangeText(held.chars, el.selectionStart ?? el.value.length, el.selectionEnd ?? el.value.length, "end");
+        } catch {
+            el.value += held.chars;
+        }
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+        return;
+    }
+    const region = regionOf(el);
+    if (state.dotnet && (region.name === "list" || region.name === "sidebar")) {
+        for (const ch of held.chars) state.dotnet.invokeMethodAsync("OnTypeAhead", ch, region.name, region.pane);
+    }
 }
 
 // ---- focus ---------------------------------------------------------------------------------

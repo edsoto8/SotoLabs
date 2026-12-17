@@ -24,7 +24,7 @@ public sealed class ExplorerInterop(IJSRuntime js) : IAsyncDisposable
     }
 
     public ValueTask SetBindingsAsync(IEnumerable<KeyBinding> bindings) =>
-        Module.InvokeVoidAsync("setBindings", bindings.Select(b => new { combo = b.Combo, command = b.Command, context = b.Context, allowInInputs = b.AllowInInputs }).ToArray() as object);
+        Module.InvokeVoidAsync("setBindings", bindings.Select(b => new { combo = b.Combo, command = b.Command, context = b.Context, allowInInputs = b.AllowInInputs, focusesInput = b.FocusesInput }).ToArray() as object);
 
     public ValueTask<bool> FocusRegionAsync(string region, int pane = -1) => Module.InvokeAsync<bool>("focusRegion", region, pane);
 

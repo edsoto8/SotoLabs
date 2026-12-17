@@ -312,3 +312,36 @@ test("mocked picker: typing in the search box or address bar never triggers list
     await x.assertClean(page, errors);
     await context.close();
 });
+
+test("mocked picker: letters typed right after Ctrl+Shift+F / Ctrl+K reach the field that shortcut focuses", async () => {
+    const { page, context, errors } = await demo();
+    assert.equal(await x.cursor(page), "docs");
+
+    // The shortcut and the letters are dispatched in one task, so .NET cannot have moved focus
+    // before the letters arrive: they must be held and then delivered to the field, in order.
+    const burst = keys => page.evaluate(keys => {
+        const el = document.activeElement;
+        for (const k of keys) {
+            const code = k.key.length === 1 && /[a-z]/i.test(k.key) ? `Key${k.key.toUpperCase()}` : k.key;
+            el.dispatchEvent(new KeyboardEvent("keydown", { ...k, code, bubbles: true, cancelable: true }));
+        }
+    }, keys);
+    const letters = word => [...word].map(key => ({ key }));
+
+    await burst([{ key: "F", ctrlKey: true, shiftKey: true }, ...letters("note")]);
+    await page.waitForFunction(() => document.querySelector(".sx-search-input")?.value === "note", null, { timeout: 5_000 });
+    assert.ok(await page.evaluate(() => document.activeElement?.classList.contains("sx-search-input")));
+    // The held letters went through the input's normal path, so search-as-you-type ran for them.
+    await page.waitForFunction(() => (document.querySelector(".sx-crumb-search")?.textContent ?? "").includes("Search: note"));
+    await x.waitSearchDone(page);
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => document.activeElement?.closest("[data-region]")?.getAttribute("data-region") === "list");
+
+    await burst([{ key: "k", ctrlKey: true }, ...letters("tog pre")]);
+    await page.waitForFunction(() => document.querySelector(".sx-palette input")?.value === "tog pre", null, { timeout: 5_000 });
+    await page.keyboard.press("Escape");
+    await page.locator(".sx-palette").waitFor({ state: "detached" });
+
+    await x.assertClean(page, errors);
+    await context.close();
+});
