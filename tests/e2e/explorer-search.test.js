@@ -133,14 +133,7 @@ test("mocked picker: Escape clears a folder filter and cancels a running search"
     await page.keyboard.press("Enter");
     await page.waitForFunction(() => /Searching…/.test(document.querySelector(".sx-pane-active .sx-search-status")?.textContent ?? ""));
     // Enter in the search box moves focus to the result list (Escape there cancels the search).
-    const focused = await page.waitForFunction(() => document.activeElement?.closest("[data-region]")?.getAttribute("data-region") === "list", null, { timeout: 5_000 })
-        .then(() => true, () => false);
-    if (!focused) {
-        // Seen once in ~10 full-suite runs and never reproduced in isolation; report it and carry on
-        // so the cancel behaviour itself is still checked.
-        t.diagnostic(`focus did not move to the list after Enter: ${JSON.stringify(await x.activeElement(page))}`);
-        await x.activePane(page).locator(".sx-list").focus();
-    }
+    await page.waitForFunction(() => document.activeElement?.closest("[data-region]")?.getAttribute("data-region") === "list", null, { timeout: 5_000 });
     await page.keyboard.press("Escape");
     const status = await x.waitSearchDone(page);
     assert.match(status, /search cancelled; results are incomplete/);
@@ -149,6 +142,29 @@ test("mocked picker: Escape clears a folder filter and cancels a running search"
     // Searching again after a cancel works.
     const again = await x.search(page, "TODO", { content: true });
     assert.match(again, /^2 results — search complete/);
+
+    await x.assertClean(page, errors);
+    await context.close();
+});
+
+test("mocked picker: Enter right after Ctrl+Shift+H moves focus to the results and it stays there", async () => {
+    const { page, context, errors } = await open();
+    await page.keyboard.press("Control+f");
+    await page.waitForFunction(() => document.activeElement?.classList.contains("sx-search-input"));
+
+    // Ctrl+Shift+H, the query and Enter arrive in one task, before .NET has handled any of them.
+    // The search box's focus from Ctrl+Shift+H must not land after Enter's move to the results.
+    await page.evaluate(() => {
+        const input = document.activeElement;
+        const key = (key, extra = {}) => input.dispatchEvent(new KeyboardEvent("keydown", { key, code: key.length === 1 ? `Key${key.toUpperCase()}` : key, bubbles: true, cancelable: true, ...extra }));
+        key("H", { ctrlKey: true, shiftKey: true });
+        input.value = "TODO";
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        key("Enter");
+    });
+    await x.waitSearchDone(page);
+    await page.waitForTimeout(300);
+    assert.equal(await page.evaluate(() => document.activeElement?.closest("[data-region]")?.getAttribute("data-region")), "list");
 
     await x.assertClean(page, errors);
     await context.close();

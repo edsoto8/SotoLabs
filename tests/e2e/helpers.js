@@ -10,16 +10,19 @@ let shared;
 async function setup() {
     if (shared) return shared;
     const { server, url } = await startServer(ROOT, "/SotoLabs/");
-    const browser = await chromium.launch();
+    // E2E_CHANNEL=chrome runs the tests in installed Google Chrome instead of Playwright's Chromium.
+    const browser = await chromium.launch(process.env.E2E_CHANNEL ? { channel: process.env.E2E_CHANNEL } : {});
+    browser.on("disconnected", () => { if (shared?.browser === browser) console.error("[e2e] browser disconnected unexpectedly"); });
     shared = { server, url, browser };
     return shared;
 }
 
 async function teardown() {
     if (!shared) return;
-    await shared.browser.close();
-    shared.server.close();
+    const { browser, server } = shared;
     shared = null;
+    await browser.close();
+    server.close();
 }
 
 /**
@@ -109,6 +112,12 @@ async function dialogButton(page, text) {
     const button = page.locator(".np-dialog").getByRole("button", { name: text, exact: true });
     await button.waitFor();
     await button.click();
+    // Notepad ignores shortcuts while a dialog is open; the flag is cleared when the dialog is
+    // disposed and focus returns to the editor. Wait for that (or for a follow-up dialog) so a
+    // shortcut pressed next is not dropped on a slow machine.
+    await button.waitFor({ state: "detached" });
+    await page.waitForFunction(() => document.querySelector(".np-dialog") || document.activeElement?.matches("textarea.np-textarea"),
+        null, { timeout: 5_000 }).catch(() => { });
 }
 
 module.exports = { setup, teardown, openNotepad, editor, status, tabs, value, settle, menu, putFile, getFile, openFiles, writes, saveWith, dialogButton };

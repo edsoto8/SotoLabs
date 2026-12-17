@@ -1,0 +1,142 @@
+name: CI
+
+# Runs every test suite on pull requests into main and on pushes to main.
+# Deployment stays in deploy-pages.yml.
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  dotnet:
+    name: .NET build and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build
+        run: dotnet build SotoLabs.slnx -c Release
+
+      - name: Test (xUnit + bUnit)
+        run: dotnet test SotoLabs.slnx -c Release --no-build
+
+  csv-explorer:
+    name: CSV Explorer (typecheck, unit, browser)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: src/CsvExplorer
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: src/CsvExplorer/package-lock.json
+
+      - run: npm ci
+      - name: Typecheck and build
+        run: npm run build
+      - name: Unit tests
+        run: npm test
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Browser tests
+        run: npm run test:e2e
+
+  site-e2e:
+    name: Site, Notepad and SotoExplorer browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            src/CsvExplorer/package-lock.json
+            tests/e2e/package-lock.json
+
+      # Same order as the deploy workflow: CSV Explorer's build goes into the Blazor app's wwwroot.
+      - name: Build CSV Explorer
+        working-directory: src/CsvExplorer
+        run: |
+          npm ci
+          npm run build
+
+      - name: Install test dependencies
+        working-directory: tests/e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      # Publishes Release with the GitHub Pages transforms, then runs tests/e2e/*.test.js.
+      - name: Browser tests
+        run: scripts/e2e.sh
+        env:
+          # Experiment: on GitHub's runners Chromium connects to the system D-Bus, whose calls
+          # then fail, and the browser has crashed (SIGTRAP in a thread-pool thread) while
+          # pages unload. Where the tests pass there is no system bus; mimic that.
+          DBUS_SYSTEM_BUS_ADDRESS: unix:path=/nonexistent/system_bus_socket
+          DEBUG: pw:browser   # temporary: report how the browser process exits
+
+      - name: Diagnostics on failure
+        if: failure()
+        run: |
+          google-chrome --version || true
+          free -m
+          sudo dmesg | grep -i "trap" | tail -5 || true
+
+  projects-e2e:
+    name: Projects browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: tests/SotoLabs.Projects.E2E
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tests/SotoLabs.Projects.E2E/package-lock.json
+
+      - run: npm ci
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Publish site
+        run: npm run publish-site
+      - name: Browser tests
+        run: npm test

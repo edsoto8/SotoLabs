@@ -67,6 +67,8 @@ public partial class ExplorerPage : IAsyncDisposable
     private bool revealSidebar;
     private readonly Dictionary<string, double> pendingScroll = new(StringComparer.Ordinal);
     private string? pendingFocus;
+    /// <summary>Bumped by every focus request, so an earlier asynchronous one can tell it is stale.</summary>
+    private int focusRequest;
 
     private ExplorerSettings S => SettingsService.Current;
     private ExplorerTab Tab => tabs[Math.Clamp(activeTab, 0, tabs.Count - 1)];
@@ -251,6 +253,9 @@ public partial class ExplorerPage : IAsyncDisposable
         switch (region)
         {
             case "list":
+                // A navigation that finishes after the user reopened the address bar (Ctrl+L right
+                // after Enter) must not pull focus back to the list: that would close the editor.
+                if (addressRef is { IsEditing: true }) break;
                 if (!await Interop.FocusRegionAsync("list", PaneIndex)) await Interop.FocusElementAsync(root);
                 break;
             case "search":
@@ -265,6 +270,7 @@ public partial class ExplorerPage : IAsyncDisposable
     private void FocusAfterRender(string region)
     {
         pendingFocus = region;
+        focusRequest++;
         StateHasChanged();
     }
 
@@ -919,6 +925,7 @@ public partial class ExplorerPage : IAsyncDisposable
         await GoAsync(Pane, target, focusName: focus);
         if (b.Type == BookmarkType.File && focus is not null && Pane.Current?.Name == focus && !S.ShowPreview) await ShowQuickLookAsync();
         pendingFocus = "list";
+        focusRequest++;
     }
 
     // ---- tabs --------------------------------------------------------------------------------

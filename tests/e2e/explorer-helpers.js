@@ -39,6 +39,7 @@ async function openExplorer(options = {}) {
 /** Collects page errors and console errors, ignoring the expected 404 GitHub Pages returns for deep links. */
 function trackErrors(page) {
     const errors = [];
+    page.on("crash", () => console.error(`[e2e] page crashed: ${page.url()}`));
     page.on("pageerror", e => errors.push("pageerror: " + e.message));
     page.on("console", m => {
         if (m.type() !== "error") return;
