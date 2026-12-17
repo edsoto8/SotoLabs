@@ -65,11 +65,18 @@ jobs:
         run: npm run test:e2e
 
   site-e2e:
-    name: Site, Notepad and SotoExplorer browser tests
-    # Experiment: on ubuntu-latest (Ubuntu 26.04) Chromium crashes itself (SIGTRAP) while these
-    # tests reload or close pages; they pass on Ubuntu 24.04.
-    runs-on: ubuntu-24.04
+    name: Site, Notepad and SotoExplorer browser tests (${{ matrix.variant }})
+    runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: baseline
+          - variant: tmpfs
+            tmpdir: /dev/shm
+          - variant: full-chromium
+            channel: chromium
     steps:
       - uses: actions/checkout@v4
 
@@ -100,7 +107,10 @@ jobs:
 
       # Publishes Release with the GitHub Pages transforms, then runs tests/e2e/*.test.js.
       - name: Browser tests
-        run: scripts/e2e.sh
+        run: scripts/e2e.sh tests/e2e/explorer-session.test.js
+        env:
+          TMPDIR: ${{ matrix.tmpdir || '/tmp' }}
+          E2E_CHANNEL: ${{ matrix.channel }}
 
       - name: Diagnostics on failure
         if: failure()
