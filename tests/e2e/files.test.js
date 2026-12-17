@@ -131,6 +131,10 @@ test("characters the encoding can't store trigger a warning instead of silent co
     assert.match(await dialog.innerText(), /2 characters can't be represented in ANSI.*Ln 1, Col 6/s);
     await h.dialogButton(page, "Cancel");
     assert.equal(await h.writes(page), 0);
+    // Wait for the dialog to close and focus to return to the editor before saving again;
+    // otherwise Ctrl+S can reach the closing dialog and be lost.
+    await dialog.waitFor({ state: "detached" });
+    await page.waitForFunction(() => document.activeElement?.matches("textarea.np-textarea"));
 
     let before = await h.writes(page);
     await page.keyboard.press("Control+s");

@@ -11,15 +11,17 @@ async function setup() {
     if (shared) return shared;
     const { server, url } = await startServer(ROOT, "/SotoLabs/");
     const browser = await chromium.launch();
+    browser.on("disconnected", () => { if (shared?.browser === browser) console.error("[e2e] browser disconnected unexpectedly"); });
     shared = { server, url, browser };
     return shared;
 }
 
 async function teardown() {
     if (!shared) return;
-    await shared.browser.close();
-    shared.server.close();
+    const { browser, server } = shared;
     shared = null;
+    await browser.close();
+    server.close();
 }
 
 /**
