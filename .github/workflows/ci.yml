@@ -100,10 +100,10 @@ jobs:
       - name: Browser tests
         run: scripts/e2e.sh
         env:
-          # Google Chrome (preinstalled on the runner) is the browser SotoExplorer targets.
-          # Playwright's headless shell crashes on GitHub's runners (SIGTRAP in a browser
-          # thread-pool thread) when the explorer page is reloaded; it does not elsewhere.
-          E2E_CHANNEL: chrome
+          # Experiment: on GitHub's runners Chromium connects to the system D-Bus, whose calls
+          # then fail, and the browser has crashed (SIGTRAP in a thread-pool thread) while
+          # pages unload. Where the tests pass there is no system bus; mimic that.
+          DBUS_SYSTEM_BUS_ADDRESS: unix:path=/nonexistent/system_bus_socket
           DEBUG: pw:browser   # temporary: report how the browser process exits
 
       - name: Diagnostics on failure
@@ -111,7 +111,7 @@ jobs:
         run: |
           google-chrome --version || true
           free -m
-          sudo dmesg | tail -20 || true
+          sudo dmesg | grep -i "trap" | tail -5 || true
 
   projects-e2e:
     name: Projects browser tests
