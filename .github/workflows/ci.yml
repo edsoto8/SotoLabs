@@ -96,9 +96,27 @@ jobs:
           npm ci
           npx playwright install --with-deps chromium
 
-      # Publishes Release with the GitHub Pages transforms, then runs tests/e2e/*.test.js.
-      - name: Browser tests
-        run: scripts/e2e.sh
+      # On GitHub's runners each browser build has crashed itself (SIGTRAP in a browser thread)
+      # in one of these suites, never on other machines:
+      #  - Playwright's Chromium 153: when a SotoExplorer page is reloaded;
+      #  - Google Chrome 158: when a Notepad page with a "leave this page?" prompt is closed.
+      # Each suite therefore runs in the browser that does not crash on it. Both are browser
+      # bugs, not app or test bugs; retry a single browser for all suites when updating Playwright.
+
+      # Publishes Release with the GitHub Pages transforms, then runs the site and Notepad tests
+      # in Playwright's Chromium.
+      - name: Site and Notepad browser tests (Chromium)
+        run: scripts/e2e.sh $(ls tests/e2e/*.test.js | grep -v '/explorer-')
+
+      # Same published build; Google Chrome is preinstalled on the runner and is the browser
+      # SotoExplorer targets.
+      - name: SotoExplorer browser tests (Google Chrome)
+        if: success() || failure()
+        run: |
+          google-chrome --version
+          scripts/e2e.sh --no-publish tests/e2e/explorer-*.test.js
+        env:
+          E2E_CHANNEL: chrome
 
       - name: Diagnostics on failure
         if: failure()
