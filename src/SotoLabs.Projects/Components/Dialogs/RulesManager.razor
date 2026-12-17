@@ -1,0 +1,75 @@
+@inherits ProjectsComponent
+
+<Modal Title="Automation rules" OnClose="OnClose" Class="pm-modal-wide">
+    <p class="pm-muted pm-small">Rules run instantly in this browser when you make a change. Time-based rules (“becomes overdue”) are checked when the app opens and every minute while it is open — never while it is closed.
+        Each rule fires at most once per card per change, so rules cannot loop. Completing a card always records its completion date.</p>
+    @foreach (var rule in Board.Rules.ToList())
+    {
+        <div class="pm-panel" style="margin-bottom: 8px; padding: 10px 12px">
+            @if (editing?.Id == rule.Id)
+            {
+                <RuleEditor Board="Board" Rule="editing" OnSave="Save" OnCancel="() => editing = null" />
+            }
+            else
+            {
+                <div class="pm-row" style="flex-wrap: nowrap">
+                    <label class="pm-check" title="@(rule.Enabled ? "Enabled" : "Disabled")"><input type="checkbox" checked="@rule.Enabled" @onchange="() => Boards.SetRuleEnabled(Board, rule.Id, !rule.Enabled)" aria-label="Enabled" /></label>
+                    <span style="flex: 1; @(rule.Enabled ? "" : "opacity: .6")">@BoardService.Describe(Board, rule, Store)</span>
+                    <button class="pm-btn pm-btn-subtle pm-btn-sm" @onclick="() => Edit(rule)">Edit</button>
+                    <button class="pm-btn pm-btn-subtle pm-btn-sm pm-icon-btn" title="Delete rule" aria-label="Delete rule" @onclick="() => Delete(rule)"><Icon Name="trash" /></button>
+                </div>
+            }
+        </div>
+    }
+    @if (Board.Rules.Count == 0) { <div class="pm-empty"><strong>No rules yet</strong>For example: when a card moves to Done, mark it complete.</div> }
+    <hr class="pm-divider" />
+    @if (adding is not null)
+    {
+        <RuleEditor Board="Board" Rule="adding" OnSave="Add" OnCancel="() => adding = null" />
+    }
+    else
+    {
+        <button class="pm-btn pm-btn-primary" @onclick="StartAdd"><Icon Name="plus" /> Add rule</button>
+    }
+</Modal>
+
+@code {
+    private AutomationRule? editing;
+    private AutomationRule? adding;
+
+    [Parameter, EditorRequired] public Board Board { get; set; } = null!;
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private void StartAdd() => adding = new AutomationRule
+    {
+        Trigger = RuleTrigger.CardEntersList,
+        TriggerListId = Store.ActiveListsOf(Board.Id).LastOrDefault()?.Id,
+        Action = RuleAction.MarkComplete,
+    };
+
+    private static AutomationRule Copy(AutomationRule r) => new()
+    {
+        Id = r.Id, Enabled = r.Enabled, Trigger = r.Trigger, TriggerListId = r.TriggerListId, Action = r.Action,
+        ActionLabelId = r.ActionLabelId, ActionListId = r.ActionListId, Days = r.Days,
+    };
+
+    private void Edit(AutomationRule rule) => editing = Copy(rule);
+
+    private void Save(AutomationRule rule)
+    {
+        Boards.UpdateRule(Board, Copy(rule));
+        editing = null;
+    }
+
+    private void Add(AutomationRule rule)
+    {
+        Boards.AddRule(Board, Copy(rule));
+        adding = null;
+    }
+
+    private void Delete(AutomationRule rule)
+    {
+        Boards.DeleteRule(Board, rule.Id);
+        App.ToastWithUndo("Rule deleted.");
+    }
+}

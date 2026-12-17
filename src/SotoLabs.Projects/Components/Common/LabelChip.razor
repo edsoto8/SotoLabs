@@ -1,0 +1,8 @@
+@* Labels always show their name (or color name) as text, so they never rely on color alone. *@
+<span class="pm-label pm-label-@Palette.OrDefault(Label.Color)" title="@Text">@Text</span>
+
+@code {
+    [Parameter, EditorRequired] public Label Label { get; set; } = null!;
+
+    private string Text => Label.Name.Length > 0 ? Label.Name : Label.Color;
+}

@@ -1,0 +1,280 @@
+@page "/projects/b/{BoardId}"
+@layout ProjectsLayout
+@inherits ProjectsComponent
+@implements IAsyncDisposable
+
+<PageTitle>@(board?.Name ?? "Board") · Projects · SotoLabs</PageTitle>
+
+@if (board is null)
+{
+    <div class="pm-page"><div class="pm-empty"><strong>Board not found</strong>It may have been deleted. <a href="projects">Back to boards</a></div></div>
+}
+else
+{
+    var view = Ui.ViewFor(board);
+    var filter = Ui.FilterFor(board.Id);
+    <div class="pm-board pm-bg-@Palette.OrDefault(board.BackgroundColor) @(Ui.Preferences.CompactCards ? "pm-compact" : "")" style="@BackgroundStyle">
+        <div class="pm-board-toolbar">
+            <InlineText Value="@board.Name" OnSave="Rename" ButtonClass="pm-board-name" InputClass="pm-board-name-input" AriaLabel="Board name" Tooltip="Rename board" MaxLength="200" />
+            <button class="pm-btn pm-btn-subtle pm-btn-sm pm-icon-btn" aria-pressed="@(board.IsFavorite ? "true" : "false")" title="@(board.IsFavorite ? "Unstar board" : "Star board")"
+                    aria-label="@(board.IsFavorite ? "Unstar board" : "Star board")" @onclick="() => Boards.ToggleFavorite(board)">@(board.IsFavorite ? "★" : "☆")</button>
+            @if (Store.FindWorkspace(board.WorkspaceId) is { } ws)
+            {
+                <a class="pm-btn pm-btn-subtle pm-btn-sm pm-hide-sm" href="@($"projects/w/{ws.Id}")" title="Workspace">@ws.Name</a>
+            }
+            @if (board.IsArchived)
+            {
+                <span class="pm-label pm-label-gray">Archived</span>
+                <button class="pm-btn pm-btn-sm" @onclick="() => Boards.Restore(board)">Restore board</button>
+            }
+            <div class="pm-views" role="tablist" aria-label="Board views">
+                @foreach (var (v, icon, label) in Views)
+                {
+                    <button class="pm-btn pm-btn-sm" role="tab" aria-selected="@(view == v ? "true" : "false")" aria-pressed="@(view == v ? "true" : "false")"
+                            title="@label" @onclick="() => Ui.SetView(board.Id, v)"><Icon Name="@icon" /> <span class="pm-hide-sm">@label</span></button>
+                }
+            </div>
+            <span class="pm-spacer"></span>
+            <button class="pm-btn pm-btn-sm" aria-pressed="@(Ui.FiltersOpen ? "true" : "false")" @onclick="ToggleFilters" title="Filter cards (F)" aria-label="Filter cards">
+                <Icon Name="filter" /> <span class="pm-hide-sm">Filter</span>
+                @if (filter.IsActive) { <span class="pm-filter-count">@filter.ActiveCount</span> }
+            </button>
+            <Popover ButtonClass="pm-btn pm-btn-sm pm-icon-btn" AlignRight="true" Title="Board menu" AriaLabel="Board menu" Tooltip="Board menu">
+                <Button><Icon Name="more" /></Button>
+                <ChildContent Context="pop">
+                    <button class="pm-menu-item" @onclick='async () => { await pop.Close(); dialog = "settings"; }'><Icon Name="settings" /> Board settings &amp; background</button>
+                    <button class="pm-menu-item" @onclick='async () => { await pop.Close(); dialog = "labels"; }'><Icon Name="tag" /> Labels</button>
+                    <button class="pm-menu-item" @onclick='async () => { await pop.Close(); dialog = "fields"; }'><Icon Name="list" /> Custom fields</button>
+                    <button class="pm-menu-item" @onclick='async () => { await pop.Close(); dialog = "rules"; }'><Icon Name="zap" /> Automation rules</button>
+                    <a class="pm-menu-item" href="@($"projects/archive?board={board.Id}")"><Icon Name="archive" /> Archived items</a>
+                    <div class="pm-menu-sep"></div>
+                    <button class="pm-menu-item" @onclick="async () => { await pop.Close(); Duplicate(); }"><Icon Name="copy" /> Duplicate board</button>
+                    <button class="pm-menu-item" @onclick='async () => { await pop.Close(); dialog = "template"; }'><Icon Name="board" /> Save as template</button>
+                    <button class="pm-menu-item" @onclick='async () => { await pop.Close(); dialog = "move"; }'><Icon Name="move" /> Move to workspace</button>
+                    <div class="pm-menu-sep"></div>
+                    <button class="pm-menu-item" @onclick="async () => { await pop.Close(); await ExportJson(); }"><Icon Name="download" /> Export board (JSON)</button>
+                    <button class="pm-menu-item" @onclick="async () => { await pop.Close(); await ExportCsv(); }"><Icon Name="download" /> Export cards (CSV)</button>
+                    <button class="pm-menu-item" @onclick='async () => { await pop.Close(); dialog = "csv"; }'><Icon Name="upload" /> Import cards from CSV…</button>
+                    <div class="pm-menu-sep"></div>
+                    @if (!board.IsArchived)
+                    {
+                        <button class="pm-menu-item" @onclick="async () => { await pop.Close(); Archive(); }"><Icon Name="archive" /> Archive board</button>
+                    }
+                    <button class="pm-menu-item pm-danger" @onclick="async () => { await pop.Close(); await Delete(); }"><Icon Name="trash" /> Delete board…</button>
+                </ChildContent>
+            </Popover>
+        </div>
+        @if (filter.IsActive)
+        {
+            <div class="pm-filter-bar" role="status">
+                <Icon Name="filter" /> <span><strong>@MatchCount(filter)</strong> of @Store.VisibleCardsOf(board.Id).Count cards match the filter.</span>
+                <button class="pm-btn pm-btn-sm" @onclick="() => ClearFilters(filter)">Clear all filters</button>
+            </div>
+        }
+        @switch (view)
+        {
+            case BoardView.Table:
+                <TableView Board="board" Filter="filter" Now="now" Version="version" />
+                break;
+            case BoardView.Calendar:
+                <CalendarView Board="board" Filter="filter" Now="now" Version="version" />
+                break;
+            case BoardView.Dashboard:
+                <DashboardView Board="board" Filter="filter" Now="now" Version="version" />
+                break;
+            case BoardView.Timeline:
+                <TimelineView Board="board" Filter="filter" Now="now" Version="version" />
+                break;
+            default:
+                <KanbanView Board="board" Filter="filter" Now="now" Version="version" />
+                break;
+        }
+        @if (Ui.FiltersOpen)
+        {
+            <FilterPanel Board="board" Filter="filter" OnChanged="FilterChanged" OnClose="ToggleFilters" />
+        }
+    </div>
+
+    @switch (dialog)
+    {
+        case "labels": <LabelsManager Board="board" OnClose="CloseDialog" />
+            break;
+        case "fields": <FieldsManager Board="board" OnClose="CloseDialog" />
+            break;
+        case "rules": <RulesManager Board="board" OnClose="CloseDialog" />
+            break;
+        case "settings": <BoardSettingsDialog Board="board" OnClose="CloseDialog" />
+            break;
+        case "template": <SaveTemplateDialog Board="board" OnClose="CloseDialog" />
+            break;
+        case "move": <MoveBoardDialog Board="board" OnClose="CloseDialog" />
+            break;
+        case "csv": <CsvImportDialog Board="board" OnClose="CloseDialog" />
+            break;
+    }
+}
+
+@code {
+    private static readonly (BoardView, string, string)[] Views =
+    [
+        (BoardView.Kanban, "board", "Board"),
+        (BoardView.Table, "table", "Table"),
+        (BoardView.Calendar, "calendar", "Calendar"),
+        (BoardView.Timeline, "timeline", "Timeline"),
+        (BoardView.Dashboard, "chart", "Dashboard"),
+    ];
+
+    private Board? board;
+    private string? dialog;
+    private long version;
+    private long filterVersion;
+    private DateTimeOffset now;
+    private PeriodicTimer? clock;
+    private string? lastBoardId;
+    private string? backgroundUrl;
+    private string? backgroundFileId;
+
+    [Parameter] public string BoardId { get; set; } = "";
+    [SupplyParameterFromQuery(Name = "card")] public string? CardId { get; set; }
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        now = MinuteNow();
+        _ = Tick();
+    }
+
+    private DateTimeOffset MinuteNow()
+    {
+        var t = Store.Clock.Now;
+        return new DateTimeOffset(t.Year, t.Month, t.Day, t.Hour, t.Minute, 0, t.Offset);
+    }
+
+    private async Task Tick()
+    {
+        clock = new PeriodicTimer(TimeSpan.FromSeconds(30));
+        while (await clock.WaitForNextTickAsync())
+        {
+            var current = MinuteNow();
+            if (current != now)
+            {
+                now = current;
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        board = Store.FindBoard(BoardId);
+        version = Store.Revision * 1000 + filterVersion;
+        if (board is not null && lastBoardId != board.Id)
+        {
+            lastBoardId = board.Id;
+            Ui.FiltersOpen = false;
+            await Ui.NoteBoardOpenedAsync(board.Id);
+        }
+        if (CardId is not null && Ui.OpenCardId != CardId && Store.FindCard(CardId) is { } card && card.BoardId == BoardId)
+        {
+            Ui.OpenCard(card.Id);
+        }
+        await LoadBackground();
+    }
+
+    protected override void OnStoreChanged() => InvokeAsync(async () =>
+    {
+        board = Store.FindBoard(BoardId);
+        version = Store.Revision * 1000 + filterVersion;
+        await LoadBackground();
+        StateHasChanged();
+    });
+
+    protected override void OnUiChanged() => InvokeAsync(() =>
+    {
+        // Closing the card dialog drops ?card= from the address so a refresh doesn't reopen it.
+        if (Ui.OpenCardId is null && CardId is not null) Nav.NavigateTo($"projects/b/{BoardId}", replace: true);
+        StateHasChanged();
+    });
+
+    private async Task LoadBackground()
+    {
+        var fileId = board?.BackgroundImageFileId;
+        if (fileId == backgroundFileId) return;
+        if (backgroundUrl is not null) await Js.Call("revokeUrl", backgroundUrl);
+        backgroundFileId = fileId;
+        backgroundUrl = fileId is null ? null : await Js.Call<string?>("imageUrl", fileId);
+    }
+
+    private string? BackgroundStyle => backgroundUrl is null ? null : $"background-image: url('{backgroundUrl}')";
+
+    private int MatchCount(CardFilter filter) => filter.Apply(Store, board!).Count;
+
+    private void FilterChanged()
+    {
+        filterVersion++;
+        version = Store.Revision * 1000 + filterVersion;
+        StateHasChanged();
+    }
+
+    private void ClearFilters(CardFilter filter)
+    {
+        filter.Clear();
+        FilterChanged();
+        Ui.Notify();
+    }
+
+    private void ToggleFilters()
+    {
+        Ui.FiltersOpen = !Ui.FiltersOpen;
+        Ui.Notify();
+    }
+
+    private void CloseDialog() => dialog = null;
+
+    private void Rename(string name) => Boards.Rename(board!, name);
+
+    private void Duplicate()
+    {
+        var copy = Boards.Duplicate(board!);
+        App.ToastWithUndo($"Duplicated as “{copy.Name}”.");
+        Nav.NavigateTo($"projects/b/{copy.Id}");
+    }
+
+    private void Archive()
+    {
+        Boards.Archive(board!);
+        App.ToastWithUndo($"Archived “{board!.Name}”.");
+    }
+
+    private async Task Delete()
+    {
+        var cards = Store.CardsOf(board!.Id).Count;
+        if (!await Ui.ConfirmAsync("Delete board?", $"“{board.Name}” with all its lists and {cards} card{(cards == 1 ? "" : "s")} will be deleted. You can undo this until you reload the page.", "Delete board", requireText: board.Name)) return;
+        var name = board.Name;
+        Boards.Delete(board);
+        Nav.NavigateTo("projects");
+        App.ToastWithUndo($"Deleted “{name}”.");
+    }
+
+    private async Task ExportJson()
+    {
+        var json = Core.ImportExport.ExportService.ExportBoard(Store, board!.Id);
+        await Js.DownloadText(FileNames.For(board.Name, "json"), json, "application/json");
+    }
+
+    private async Task ExportCsv()
+    {
+        var csv = Core.ImportExport.CsvExport.Board(Store, board!.Id);
+        await Js.DownloadText(FileNames.For(board.Name, "csv"), "\uFEFF" + csv, "text/csv");
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        clock?.Dispose();
+        if (backgroundUrl is not null)
+        {
+            try { await Js.Call("revokeUrl", backgroundUrl); } catch (JSDisconnectedException) { }
+        }
+        Dispose();
+    }
+}

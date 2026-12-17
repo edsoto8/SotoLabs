@@ -1,6 +1,11 @@
-﻿<Router AppAssembly="@typeof(App).Assembly" NotFoundPage="typeof(Pages.NotFound)">
+﻿<Router AppAssembly="@typeof(App).Assembly" AdditionalAssemblies="@ProjectsAssemblies" NotFoundPage="typeof(Pages.NotFound)">
     <Found Context="routeData">
         <RouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)"/>
         <FocusOnNavigate RouteData="@routeData" Selector="h1" />
     </Found>
 </Router>
+
+@code {
+    // The Projects app (boards, lists and cards) lives in its own Razor class library.
+    private static readonly System.Reflection.Assembly[] ProjectsAssemblies = [typeof(SotoLabs.Projects.Pages.BoardsPage).Assembly];
+}

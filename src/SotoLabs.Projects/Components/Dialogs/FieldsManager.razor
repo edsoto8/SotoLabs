@@ -1,0 +1,142 @@
+@inherits ProjectsComponent
+
+<Modal Title="Custom fields" OnClose="OnClose" Class="pm-modal-wide">
+    <p class="pm-muted pm-small">Custom fields add structured data to every card on this board. They appear in card details and the table view, and can be shown on the card front.</p>
+    <div data-fields @ref="container">
+        @foreach (var field in Board.CustomFields.ToList())
+        {
+            <div class="pm-panel" data-field-id="@field.Id" style="margin-bottom: 8px; padding: 10px 12px">
+                @if (editingId == field.Id)
+                {
+                    <div class="pm-field"><label>Name</label><input class="pm-input" @bind="editName" maxlength="80" /></div>
+                    @if (field.Type == CustomFieldType.Dropdown)
+                    {
+                        <div class="pm-field"><label>Options (one per line)</label><textarea class="pm-textarea" @bind="editOptions" rows="4"></textarea></div>
+                    }
+                    <label class="pm-check" style="margin-bottom: 8px"><input type="checkbox" @bind="editShow" /> Show on card front</label>
+                    <div class="pm-row"><button class="pm-btn pm-btn-primary pm-btn-sm" @onclick="() => Save(field)">Save</button>
+                        <button class="pm-btn pm-btn-sm" @onclick="() => editingId = null">Cancel</button></div>
+                }
+                else
+                {
+                    <div class="pm-row" style="flex-wrap: nowrap">
+                        <span class="pm-grip" title="Drag to reorder" aria-hidden="true"><Icon Name="grip" /></span>
+                        <strong style="flex: 1">@field.Name</strong>
+                        <span class="pm-label pm-label-gray">@field.Type</span>
+                        @if (field.ShowOnCard) { <span class="pm-small pm-muted">on card</span> }
+                        <button class="pm-btn pm-btn-subtle pm-btn-sm pm-icon-btn" title="Move up" aria-label="Move @field.Name up" @onclick="() => Move(field, -1)">↑</button>
+                        <button class="pm-btn pm-btn-subtle pm-btn-sm pm-icon-btn" title="Move down" aria-label="Move @field.Name down" @onclick="() => Move(field, 1)">↓</button>
+                        <button class="pm-btn pm-btn-subtle pm-btn-sm" @onclick="() => Edit(field)">Edit</button>
+                        <button class="pm-btn pm-btn-subtle pm-btn-sm pm-icon-btn" title="Delete field" aria-label="Delete field @field.Name" @onclick="() => Delete(field)"><Icon Name="trash" /></button>
+                    </div>
+                    @if (field.Type == CustomFieldType.Dropdown) { <div class="pm-small pm-muted" style="margin-left: 28px">@string.Join(", ", field.Options)</div> }
+                }
+            </div>
+        }
+    </div>
+    @if (Board.CustomFields.Count == 0) { <div class="pm-empty" style="margin-bottom: 12px"><strong>No custom fields</strong>Add fields like story points, sprint or environment below.</div> }
+    <hr class="pm-divider" />
+    <form @onsubmit="Add" @onsubmit:preventDefault>
+        <div class="pm-row" style="align-items: flex-end">
+            <div class="pm-field" style="flex: 2; min-width: 180px"><label for="pm-new-field">New field name</label>
+                <input id="pm-new-field" class="pm-input" @bind="newName" maxlength="80" placeholder="e.g. Story points" /></div>
+            <div class="pm-field" style="flex: 1; min-width: 140px"><label for="pm-new-field-type">Type</label>
+                <select id="pm-new-field-type" class="pm-select" @bind="newType">
+                    @foreach (var t in Enum.GetValues<CustomFieldType>()) { <option value="@t">@t</option> }
+                </select></div>
+        </div>
+        @if (newType == CustomFieldType.Dropdown)
+        {
+            <div class="pm-field"><label>Options (one per line)</label><textarea class="pm-textarea" @bind="newOptions" rows="3"></textarea></div>
+        }
+        <label class="pm-check"><input type="checkbox" @bind="newShow" /> Show on card front</label>
+        <div class="pm-modal-foot"><button type="submit" class="pm-btn pm-btn-primary" disabled="@string.IsNullOrWhiteSpace(newName)">Add field</button></div>
+    </form>
+</Modal>
+
+@code {
+    private ElementReference container;
+    private DotNetObjectReference<FieldsManager>? selfRef;
+    private int sortable;
+    private string? editingId;
+    private string editName = "";
+    private string editOptions = "";
+    private bool editShow;
+    private string newName = "";
+    private CustomFieldType newType = CustomFieldType.Text;
+    private string newOptions = "";
+    private bool newShow;
+
+    [Parameter, EditorRequired] public Board Board { get; set; } = null!;
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        selfRef = DotNetObjectReference.Create(this);
+        sortable = await Js.Call<int>("makeSortable", container, new
+        {
+            item = "[data-field-id]",
+            container = "[data-fields]",
+            handle = ".pm-grip",
+            axis = "y",
+            itemId = "data-field-id",
+            containerId = "data-fields",
+            method = nameof(OnFieldDrop),
+        }, selfRef);
+    }
+
+    [JSInvokable]
+    public Task OnFieldDrop(string fieldId, string _, string? beforeId)
+    {
+        var others = Board.CustomFields.Where(f => f.Id != fieldId).ToList();
+        var index = beforeId is null ? others.Count : others.FindIndex(f => f.Id == beforeId);
+        Boards.MoveField(Board, fieldId, index < 0 ? others.Count : index);
+        return Task.CompletedTask;
+    }
+
+    private static IEnumerable<string> Lines(string text) => text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    private void Edit(CustomFieldDefinition field)
+    {
+        editingId = field.Id;
+        editName = field.Name;
+        editOptions = string.Join("\n", field.Options);
+        editShow = field.ShowOnCard;
+    }
+
+    private void Save(CustomFieldDefinition field)
+    {
+        Boards.UpdateField(Board, field.Id, editName, field.Type == CustomFieldType.Dropdown ? Lines(editOptions) : field.Options, editShow);
+        editingId = null;
+    }
+
+    private void Move(CustomFieldDefinition field, int delta)
+    {
+        var index = Board.CustomFields.IndexOf(field) + delta;
+        if (index >= 0 && index < Board.CustomFields.Count) Boards.MoveField(Board, field.Id, index);
+    }
+
+    private void Add()
+    {
+        if (string.IsNullOrWhiteSpace(newName)) return;
+        Boards.AddField(Board, newName, newType, Lines(newOptions), newShow);
+        newName = "";
+        newOptions = "";
+    }
+
+    private async Task Delete(CustomFieldDefinition field)
+    {
+        var used = Store.CardsOf(Board.Id).Count(c => c.CustomFieldValues.ContainsKey(field.Id));
+        if (used > 0 && !await Ui.ConfirmAsync("Delete field?", $"“{field.Name}” has values on {used} card{(used == 1 ? "" : "s")}. They will be removed.", "Delete field")) return;
+        Boards.DeleteField(Board, field.Id);
+        App.ToastWithUndo("Field deleted.");
+    }
+
+    public override void Dispose()
+    {
+        _ = Js.Call("disposeSortable", sortable);
+        selfRef?.Dispose();
+        base.Dispose();
+    }
+}

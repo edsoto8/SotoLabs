@@ -1,0 +1,333 @@
+@* The Kanban board: lists side by side, horizontally scrollable, with pointer drag and drop and keyboard moves. *@
+@implements IAsyncDisposable
+@inject ProjectStore Store
+@inject ListService Lists
+@inject CardService Cards
+@inject UiState Ui
+@inject ProjectsApp App
+@inject ProjectsJs Js
+@inject NavigationManager Nav
+
+<div class="pm-canvas" data-board-scroll>
+    <div class="pm-lanes" data-lanes="@Board.Id" @ref="lanes">
+        @foreach (var list in lists)
+        {
+            var visible = visibleByList[list.Id];
+            <ListColumn @key="list.Id" List="list" Board="Board" VisibleCards="visible" TotalActive="activeCounts[list.Id]" Filtering="Filter.IsActive"
+                        Now="Now" RenderLimit="LimitFor(list.Id)" ComposerOpen="composerListId == list.Id"
+                        OnOpenCard="OpenCard" OnToggleComplete="ToggleComplete" OnContext="ShowContext" OnComposer="SetComposer" OnShowMore="ShowMore" />
+        }
+        <div class="pm-add-list">
+            @if (addingList)
+            {
+                <form @onsubmit="AddList" @onsubmit:preventDefault>
+                    <input data-escape-local id="pm-new-list" class="pm-input" placeholder="Enter list name…" @bind="newListName" @bind:event="oninput" maxlength="200"
+                           @onkeydown="ListKey" @onkeydown:stopPropagation aria-label="New list name" />
+                    <div class="pm-row" style="margin-top: 6px">
+                        <button type="submit" class="pm-btn pm-btn-primary pm-btn-sm">Add list</button>
+                        <button type="button" class="pm-btn pm-btn-subtle pm-btn-sm pm-icon-btn" aria-label="Cancel" style="color: var(--pm-text)" @onclick="() => addingList = false"><Icon Name="x" /></button>
+                    </div>
+                </form>
+            }
+            else
+            {
+                <button class="pm-btn" @onclick="StartAddList"><Icon Name="plus" /> Add @(lists.Count == 0 ? "a" : "another") list</button>
+            }
+        </div>
+    </div>
+</div>
+
+@if (contextCard is not null && Store.FindCard(contextCard.Id) is { } menuCard)
+{
+    <div class="pm-backdrop-clear" @onclick="CloseContext" @oncontextmenu="CloseContext" @oncontextmenu:preventDefault></div>
+    <div data-escape-local class="pm-popover" role="menu" aria-label="Card actions" style="position: fixed; left: @Px(contextX); top: @Px(contextY)" @onkeydown="ContextKey">
+        <button class="pm-menu-item" role="menuitem" id="pm-ctx-first" @onclick="() => { CloseContext(); OpenCard(menuCard); }"><Icon Name="eye" /> Open card</button>
+        <button class="pm-menu-item" role="menuitem" @onclick="() => { CloseContext(); ToggleComplete(menuCard); }"><Icon Name="check" /> @(menuCard.IsComplete ? "Mark incomplete" : "Mark complete")</button>
+        <div class="pm-menu-sep"></div>
+        <div class="pm-small pm-muted" style="padding: 2px 10px">Move to</div>
+        @foreach (var target in lists.Where(l => l.Id != menuCard.ListId))
+        {
+            <button class="pm-menu-item" role="menuitem" @onclick="() => { CloseContext(); MoveToList(menuCard, target); }"><Icon Name="move" /> @target.Name</button>
+        }
+        <div class="pm-menu-sep"></div>
+        <button class="pm-menu-item" role="menuitem" @onclick="async () => { CloseContext(); await CopyLink(menuCard); }"><Icon Name="link" /> Copy link</button>
+        <button class="pm-menu-item" role="menuitem" @onclick="() => { CloseContext(); Duplicate(menuCard); }"><Icon Name="copy" /> Duplicate</button>
+        <button class="pm-menu-item" role="menuitem" @onclick="() => { CloseContext(); Archive(menuCard); }"><Icon Name="archive" /> Archive</button>
+    </div>
+}
+
+@code {
+    private ElementReference lanes;
+    private DotNetObjectReference<KanbanView>? selfRef;
+    private readonly List<int> handles = [];
+    private int keyNavHandle;
+    private List<BoardList> lists = [];
+    private Dictionary<string, IReadOnlyList<TaskCard>> visibleByList = [];
+    private Dictionary<string, int> activeCounts = [];
+    private readonly Dictionary<string, int> renderLimits = [];
+    private string? composerListId;
+    private bool addingList;
+    private bool focusNewList;
+    private string newListName = "";
+    private TaskCard? contextCard;
+    private double contextX, contextY;
+    private const int PageSize = 100;
+
+    [Parameter, EditorRequired] public Board Board { get; set; } = null!;
+    [Parameter, EditorRequired] public CardFilter Filter { get; set; } = null!;
+    [Parameter] public DateTimeOffset Now { get; set; }
+    /// <summary>Changes whenever store data or the filter changes, so the view recomputes.</summary>
+    [Parameter] public long Version { get; set; }
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        Ui.NewCardHandler = OpenComposerForActiveList;
+    }
+
+    protected override void OnParametersSet()
+    {
+        lists = Store.ActiveListsOf(Board.Id).ToList();
+        visibleByList = new Dictionary<string, IReadOnlyList<TaskCard>>(lists.Count);
+        activeCounts = new Dictionary<string, int>(lists.Count);
+        var filtering = Filter.IsActive;
+        foreach (var list in lists)
+        {
+            var active = Store.ActiveCardsIn(list.Id);
+            activeCounts[list.Id] = active.Count;
+            visibleByList[list.Id] = filtering ? active.Where(c => Filter.Matches(c, Board, Now)).ToList() : active;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            selfRef = DotNetObjectReference.Create(this);
+            handles.Add(await Js.Call<int>("makeSortable", lanes, new
+            {
+                item = ".pm-card",
+                container = "[data-list-cards]",
+                zone = ".pm-list",
+                axis = "y",
+                itemId = "data-card-id",
+                containerId = "data-list-id",
+                method = nameof(OnCardDrop),
+                scrollX = "[data-board-scroll]",
+            }, selfRef));
+            handles.Add(await Js.Call<int>("makeSortable", lanes, new
+            {
+                item = ".pm-list[data-list-id]",
+                container = "[data-lanes]",
+                handle = "[data-list-handle]",
+                ignore = "input, textarea, select, [data-no-drag], .pm-menu-wrap, .pm-cards",
+                axis = "x",
+                itemId = "data-list-id",
+                containerId = "data-lanes",
+                method = nameof(OnListDrop),
+                scrollX = "[data-board-scroll]",
+            }, selfRef));
+            keyNavHandle = await Js.Call<int>("initKeyboardNav", lanes, selfRef);
+        }
+        if (focusNewList)
+        {
+            focusNewList = false;
+            await Js.Focus("#pm-new-list");
+            await Js.Call("scrollIntoView", "#pm-new-list");
+        }
+    }
+
+    private int LimitFor(string listId) => renderLimits.TryGetValue(listId, out var limit) ? limit : PageSize;
+
+    private void ShowMore(string listId) => renderLimits[listId] = LimitFor(listId) + PageSize;
+
+    private void OpenCard(TaskCard card)
+    {
+        Ui.SelectedListId = card.ListId;
+        Ui.OpenCard(card.Id);
+        Nav.NavigateTo($"projects/b/{Board.Id}?card={card.Id}", replace: true);
+    }
+
+    private void ToggleComplete(TaskCard card) => Cards.SetComplete(card, !card.IsComplete);
+
+    private void SetComposer(string? listId)
+    {
+        composerListId = listId;
+        if (listId is not null) Ui.SelectedListId = listId;
+    }
+
+    private async Task OpenComposerForActiveList()
+    {
+        var listId = await Js.Call<string?>("activeListId") ?? Ui.SelectedListId;
+        if (listId is null || !lists.Any(l => l.Id == listId)) listId = lists.FirstOrDefault()?.Id;
+        if (listId is null) { StartAddList(); StateHasChanged(); return; }
+        var list = lists.First(l => l.Id == listId);
+        if (list.IsCollapsed) Lists.ToggleCollapsed(list);
+        SetComposer(listId);
+        StateHasChanged();
+    }
+
+    private void StartAddList()
+    {
+        addingList = true;
+        focusNewList = true;
+    }
+
+    private void AddList()
+    {
+        if (string.IsNullOrWhiteSpace(newListName)) return;
+        Lists.Create(Board.Id, newListName);
+        newListName = "";
+        focusNewList = true;
+    }
+
+    private void ListKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") addingList = false;
+    }
+
+    /// <summary>Index among the other active cards of the target list for a drop "before <paramref name="beforeId"/>".</summary>
+    internal int DropIndex(TaskCard card, BoardList target, string? beforeId)
+    {
+        var siblings = Store.ActiveCardsIn(target.Id).Where(c => c.Id != card.Id).ToList();
+        if (beforeId is not null)
+        {
+            var index = siblings.FindIndex(c => c.Id == beforeId);
+            return index >= 0 ? index : siblings.Count;
+        }
+        // Dropped after the last rendered card: if cards are hidden by "show more" or by the filter,
+        // place it right after the last card the user could see instead of at the very end.
+        if (visibleByList.TryGetValue(target.Id, out var visible))
+        {
+            var shown = visible.Where(c => c.Id != card.Id).Take(LimitFor(target.Id)).ToList();
+            var hiddenByLimit = visible.Count(c => c.Id != card.Id) > shown.Count;
+            if ((hiddenByLimit || Filter.IsActive) && shown.Count > 0)
+            {
+                var index = siblings.FindIndex(c => c.Id == shown[^1].Id);
+                if (index >= 0) return index + 1;
+            }
+        }
+        return siblings.Count;
+    }
+
+    [JSInvokable]
+    public Task OnCardDrop(string cardId, string listId, string? beforeId)
+    {
+        var card = Store.FindCard(cardId);
+        var target = Store.FindList(listId);
+        if (card is null || target is null) return Task.CompletedTask;
+        Cards.Move(card, target.Id, DropIndex(card, target, beforeId));
+        return Task.CompletedTask;
+    }
+
+    [JSInvokable]
+    public Task OnListDrop(string listId, string containerId, string? beforeId)
+    {
+        var list = Store.FindList(listId);
+        if (list is null) return Task.CompletedTask;
+        var siblings = Store.ActiveListsOf(Board.Id).Where(l => l.Id != listId).ToList();
+        var index = beforeId is null ? siblings.Count : siblings.FindIndex(l => l.Id == beforeId);
+        Lists.Move(list, index < 0 ? siblings.Count : index);
+        return Task.CompletedTask;
+    }
+
+    [JSInvokable]
+    public async Task OnCardKey(string cardId, string action)
+    {
+        var card = Store.FindCard(cardId);
+        if (card is null) return;
+        await InvokeAsync(() =>
+        {
+            var index = Cards.IndexOf(card);
+            var listIndex = lists.FindIndex(l => l.Id == card.ListId);
+            switch (action)
+            {
+                case "open":
+                    OpenCard(card);
+                    break;
+                case "toggle":
+                    ToggleComplete(card);
+                    break;
+                case "move-up" when index > 0:
+                    Cards.Move(card, card.ListId, index - 1);
+                    break;
+                case "move-down" when index < Store.ActiveCardsIn(card.ListId).Count - 1:
+                    Cards.Move(card, card.ListId, index + 1);
+                    break;
+                case "move-left" when listIndex > 0:
+                    MoveToList(card, lists[listIndex - 1], index);
+                    break;
+                case "move-right" when listIndex >= 0 && listIndex < lists.Count - 1:
+                    MoveToList(card, lists[listIndex + 1], index);
+                    break;
+            }
+        });
+    }
+
+    [JSInvokable]
+    public async Task OnListKey(string listId, string direction)
+    {
+        var list = Store.FindList(listId);
+        if (list is null) return;
+        await InvokeAsync(() =>
+        {
+            var index = Lists.IndexOf(list);
+            var target = direction == "left" ? index - 1 : index + 1;
+            if (target >= 0 && target < lists.Count) Lists.Move(list, target);
+        });
+    }
+
+    private void MoveToList(TaskCard card, BoardList target, int? index = null)
+    {
+        if (target.IsCollapsed) Lists.ToggleCollapsed(target);
+        Cards.Move(card, target.Id, Math.Min(index ?? int.MaxValue, Store.ActiveCardsIn(target.Id).Count));
+    }
+
+    private void ShowContext((TaskCard Card, double X, double Y) e)
+    {
+        contextCard = e.Card;
+        contextX = e.X;
+        contextY = e.Y;
+    }
+
+    private void CloseContext() => contextCard = null;
+
+    private void ContextKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") CloseContext();
+    }
+
+    private static string Px(double value) => Math.Max(4, value).ToString("0", CultureInfo.InvariantCulture) + "px";
+
+    private async Task CopyLink(TaskCard card)
+    {
+        var url = Nav.ToAbsoluteUri($"projects/b/{card.BoardId}?card={card.Id}").ToString();
+        Ui.ShowToast(await Js.CopyText(url) ? "Link copied." : "Could not copy the link.", ToastKind.Info);
+    }
+
+    private void Duplicate(TaskCard card)
+    {
+        Cards.Duplicate(card);
+        App.ToastWithUndo("Card duplicated.");
+    }
+
+    private void Archive(TaskCard card)
+    {
+        Cards.Archive(card);
+        App.ToastWithUndo($"Archived “{card.Title}”.");
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (Ui.NewCardHandler == OpenComposerForActiveList) Ui.NewCardHandler = null;
+        try
+        {
+            foreach (var handle in handles) await Js.Call("disposeSortable", handle);
+            if (keyNavHandle != 0) await Js.Call("disposeKeyboardNav", keyNavHandle);
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        selfRef?.Dispose();
+    }
+}

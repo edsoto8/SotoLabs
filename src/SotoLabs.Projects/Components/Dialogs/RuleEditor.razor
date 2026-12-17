@@ -1,0 +1,78 @@
+@inject ProjectStore Store
+
+<div class="pm-row" style="align-items: flex-end">
+    <div class="pm-field" style="flex: 1; min-width: 200px"><label>When</label>
+        <select class="pm-select" @bind="Rule.Trigger">
+            <option value="@RuleTrigger.CardEntersList">a card is moved into list…</option>
+            <option value="@RuleTrigger.CardLeavesList">a card is moved out of list…</option>
+            <option value="@RuleTrigger.CardCompleted">a card is marked complete</option>
+            <option value="@RuleTrigger.ChecklistCompleted">all checklist items are complete</option>
+            <option value="@RuleTrigger.CardOverdue">a card becomes overdue</option>
+        </select></div>
+    @if (Rule.Trigger is RuleTrigger.CardEntersList or RuleTrigger.CardLeavesList)
+    {
+        <div class="pm-field" style="flex: 1; min-width: 160px"><label>List</label>
+            <select class="pm-select" @bind="Rule.TriggerListId">
+                <option value="">Choose a list</option>
+                @foreach (var list in Store.ActiveListsOf(Board.Id)) { <option value="@list.Id">@list.Name</option> }
+            </select></div>
+    }
+</div>
+<div class="pm-row" style="align-items: flex-end">
+    <div class="pm-field" style="flex: 1; min-width: 200px"><label>Then</label>
+        <select class="pm-select" @bind="Rule.Action">
+            <option value="@RuleAction.MarkComplete">mark the card complete</option>
+            <option value="@RuleAction.MarkIncomplete">mark the card incomplete</option>
+            <option value="@RuleAction.AddLabel">add label…</option>
+            <option value="@RuleAction.RemoveLabel">remove label…</option>
+            <option value="@RuleAction.SetDueInDays">set the due date to N days from now</option>
+            <option value="@RuleAction.MoveToList">move the card to list…</option>
+        </select></div>
+    @if (Rule.Action is RuleAction.AddLabel or RuleAction.RemoveLabel)
+    {
+        <div class="pm-field" style="flex: 1; min-width: 160px"><label>Label</label>
+            <select class="pm-select" @bind="Rule.ActionLabelId">
+                <option value="">Choose a label</option>
+                @foreach (var label in Board.Labels) { <option value="@label.Id">@(label.Name.Length > 0 ? label.Name : label.Color)</option> }
+            </select></div>
+    }
+    else if (Rule.Action == RuleAction.MoveToList)
+    {
+        <div class="pm-field" style="flex: 1; min-width: 160px"><label>List</label>
+            <select class="pm-select" @bind="Rule.ActionListId">
+                <option value="">Choose a list</option>
+                @foreach (var list in Store.ActiveListsOf(Board.Id)) { <option value="@list.Id">@list.Name</option> }
+            </select></div>
+    }
+    else if (Rule.Action == RuleAction.SetDueInDays)
+    {
+        <div class="pm-field" style="width: 120px"><label>Days</label><input class="pm-input" type="number" min="0" max="3650" @bind="Rule.Days" /></div>
+    }
+</div>
+@if (error is not null) { <p class="pm-error-text">@error</p> }
+<div class="pm-row">
+    <button class="pm-btn pm-btn-primary pm-btn-sm" @onclick="Save">Save rule</button>
+    <button class="pm-btn pm-btn-sm" @onclick="OnCancel">Cancel</button>
+</div>
+
+@code {
+    private string? error;
+
+    [Parameter, EditorRequired] public Board Board { get; set; } = null!;
+    [Parameter, EditorRequired] public AutomationRule Rule { get; set; } = null!;
+    [Parameter] public EventCallback<AutomationRule> OnSave { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    private async Task Save()
+    {
+        error = null;
+        if (Rule.Trigger is RuleTrigger.CardEntersList or RuleTrigger.CardLeavesList && string.IsNullOrEmpty(Rule.TriggerListId)) error = "Choose the list that triggers the rule.";
+        else if (Rule.Action is RuleAction.AddLabel or RuleAction.RemoveLabel && string.IsNullOrEmpty(Rule.ActionLabelId)) error = "Choose a label.";
+        else if (Rule.Action == RuleAction.MoveToList && string.IsNullOrEmpty(Rule.ActionListId)) error = "Choose the list to move cards to.";
+        if (error is not null) return;
+        if (Rule.Trigger is not (RuleTrigger.CardEntersList or RuleTrigger.CardLeavesList)) Rule.TriggerListId = null;
+        if (Rule.Action is not (RuleAction.AddLabel or RuleAction.RemoveLabel)) Rule.ActionLabelId = null;
+        if (Rule.Action != RuleAction.MoveToList) Rule.ActionListId = null;
+        await OnSave.InvokeAsync(Rule);
+    }
+}

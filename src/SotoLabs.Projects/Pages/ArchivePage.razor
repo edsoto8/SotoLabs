@@ -1,0 +1,250 @@
+@page "/projects/archive"
+@layout ProjectsLayout
+@inherits ProjectsComponent
+
+<PageTitle>Archive · Projects · SotoLabs</PageTitle>
+
+<div class="pm-page">
+    <div class="pm-page-narrow">
+        <div class="pm-page-title">
+            <h1><Icon Name="archive" /> Archive</h1>
+        </div>
+        <p class="pm-muted">Archived items are hidden from boards and search but kept until you delete them. Restore them, or delete them permanently.</p>
+
+        <div class="pm-row pm-archive-tools">
+            <input type="search" class="pm-input" style="max-width: 320px" placeholder="Search archived items" aria-label="Search archived items"
+                   value="@query" @oninput="QueryChanged" />
+            <select class="pm-select" style="width: auto" value="@(BoardFilter ?? "")" @onchange="BoardChanged" aria-label="Board">
+                <option value="">All boards</option>
+                @foreach (var b in Store.Boards.Values.OrderBy(b => b.Name, StringComparer.CurrentCultureIgnoreCase)) { <option value="@b.Id">@b.Name</option> }
+            </select>
+            <div class="pm-tabs" role="tablist" aria-label="Item type">
+                @foreach (var (key, label, count) in Tabs)
+                {
+                    <button role="tab" class="pm-tab @(tab == key ? "active" : "")" aria-selected="@(tab == key)" @onclick="() => tab = key">@label <span class="pm-count">@count</span></button>
+                }
+            </div>
+        </div>
+
+        @if (tab == "cards")
+        {
+            if (cards.Count == 0) { <p class="pm-empty">No archived cards@(Searching ? " match your search" : "").</p> }
+            else
+            {
+                <div class="pm-row" style="margin-bottom: 8px">
+                    <span class="pm-small pm-muted">@cards.Count card@(cards.Count == 1 ? "" : "s")</span>
+                    <span class="pm-spacer"></span>
+                    <button class="pm-btn pm-btn-sm" @onclick="RestoreAllCards">Restore all shown</button>
+                    <button class="pm-btn pm-btn-sm pm-btn-danger" @onclick="DeleteAllCards">Delete all shown…</button>
+                </div>
+                <ul class="pm-archive-list">
+                    @foreach (var card in cards.Take(limit))
+                    {
+                        var list = Store.FindList(card.ListId);
+                        var board = Store.FindBoard(card.BoardId);
+                        <li @key="card.Id">
+                            <button class="pm-link-btn pm-archive-title" @onclick="() => Ui.OpenCard(card.Id)">@card.Title</button>
+                            <span class="pm-small pm-muted">#@card.Number · @board?.Name › @list?.Name@(card.ArchivedAt is { } at ? " · archived " + at.ToLocalTime().ToString("MMM d, yyyy", CultureInfo.InvariantCulture) : "")</span>
+                            <span class="pm-spacer"></span>
+                            <button class="pm-btn pm-btn-sm" @onclick="() => RestoreCard(card)"><Icon Name="undo" Size="14" /> Restore</button>
+                            <button class="pm-btn pm-btn-sm pm-btn-danger" @onclick="() => DeleteCard(card)"><Icon Name="trash" Size="14" /> Delete</button>
+                        </li>
+                    }
+                </ul>
+                @if (cards.Count > limit) { <button class="pm-btn" @onclick="() => limit += 200">Show more (@(cards.Count - limit) left)</button> }
+            }
+        }
+        else if (tab == "lists")
+        {
+            if (lists.Count == 0) { <p class="pm-empty">No archived lists@(Searching ? " match your search" : "").</p> }
+            else
+            {
+                <ul class="pm-archive-list">
+                    @foreach (var list in lists)
+                    {
+                        var board = Store.FindBoard(list.BoardId);
+                        <li @key="list.Id">
+                            <span class="pm-archive-title">@list.Name</span>
+                            <span class="pm-small pm-muted">@board?.Name · @Store.CardsIn(list.Id).Count card@(Store.CardsIn(list.Id).Count == 1 ? "" : "s")</span>
+                            <span class="pm-spacer"></span>
+                            <button class="pm-btn pm-btn-sm" @onclick="() => RestoreList(list)"><Icon Name="undo" Size="14" /> Restore</button>
+                            <button class="pm-btn pm-btn-sm pm-btn-danger" @onclick="() => DeleteList(list)"><Icon Name="trash" Size="14" /> Delete</button>
+                        </li>
+                    }
+                </ul>
+            }
+        }
+        else if (tab == "boards")
+        {
+            if (boards.Count == 0) { <p class="pm-empty">No archived boards@(Searching ? " match your search" : "").</p> }
+            else
+            {
+                <ul class="pm-archive-list">
+                    @foreach (var board in boards)
+                    {
+                        <li @key="board.Id">
+                            <span class="pm-swatch pm-bg-@Palette.OrDefault(board.BackgroundColor)" aria-hidden="true"></span>
+                            <a class="pm-archive-title" href="@($"projects/b/{board.Id}")">@board.Name</a>
+                            <span class="pm-small pm-muted">@Store.FindWorkspace(board.WorkspaceId)?.Name · @Store.CardsOf(board.Id).Count cards</span>
+                            <span class="pm-spacer"></span>
+                            <button class="pm-btn pm-btn-sm" @onclick="() => RestoreBoard(board)"><Icon Name="undo" Size="14" /> Restore</button>
+                            <button class="pm-btn pm-btn-sm pm-btn-danger" @onclick="() => DeleteBoard(board)"><Icon Name="trash" Size="14" /> Delete</button>
+                        </li>
+                    }
+                </ul>
+            }
+        }
+        else
+        {
+            if (workspaces.Count == 0) { <p class="pm-empty">No archived workspaces@(Searching ? " match your search" : "").</p> }
+            else
+            {
+                <ul class="pm-archive-list">
+                    @foreach (var workspace in workspaces)
+                    {
+                        <li @key="workspace.Id">
+                            <WorkspaceAvatar Workspace="workspace" />
+                            <a class="pm-archive-title" href="@($"projects/w/{workspace.Id}")">@workspace.Name</a>
+                            <span class="pm-small pm-muted">@Store.BoardsIn(workspace.Id).Count boards</span>
+                            <span class="pm-spacer"></span>
+                            <button class="pm-btn pm-btn-sm" @onclick="() => RestoreWorkspace(workspace)"><Icon Name="undo" Size="14" /> Restore</button>
+                            <button class="pm-btn pm-btn-sm pm-btn-danger" @onclick="() => DeleteWorkspace(workspace)"><Icon Name="trash" Size="14" /> Delete</button>
+                        </li>
+                    }
+                </ul>
+            }
+        }
+    </div>
+</div>
+
+@code {
+    private string query = "";
+    private string tab = "cards";
+    private int limit = 200;
+    private List<TaskCard> cards = [];
+    private List<BoardList> lists = [];
+    private List<Board> boards = [];
+    private List<Workspace> workspaces = [];
+
+    [SupplyParameterFromQuery(Name = "board")] public string? BoardFilter { get; set; }
+
+    private bool Searching => query.Trim().Length > 0;
+
+    private IEnumerable<(string, string, int)> Tabs =>
+    [
+        ("cards", "Cards", cards.Count),
+        ("lists", "Lists", lists.Count),
+        ("boards", "Boards", boards.Count),
+        ("workspaces", "Workspaces", workspaces.Count),
+    ];
+
+    protected override void OnParametersSet() => Refresh();
+
+    protected override void OnStoreChanged() => InvokeAsync(() => { Refresh(); StateHasChanged(); });
+
+    private void QueryChanged(ChangeEventArgs e)
+    {
+        query = e.Value?.ToString() ?? string.Empty;
+        Refresh();
+    }
+
+    private void Refresh()
+    {
+        var terms = SearchService.Terms(query);
+        bool Match(string text) => terms.All(t => text.Contains(t, StringComparison.OrdinalIgnoreCase));
+        var board = BoardFilter is { Length: > 0 } ? Store.FindBoard(BoardFilter) : null;
+
+        cards = Store.Cards.Values
+            .Where(c => c.IsArchived && (board is null || c.BoardId == board.Id) && (terms.Length == 0 || Store.FindBoard(c.BoardId) is { } cb && SearchService.CardMatches(c, cb, terms)))
+            .OrderByDescending(c => c.ArchivedAt ?? c.UpdatedAt)
+            .ToList();
+        lists = Store.Lists.Values
+            .Where(l => l.IsArchived && (board is null || l.BoardId == board.Id) && Match(l.Name))
+            .OrderByDescending(l => l.ArchivedAt ?? l.UpdatedAt)
+            .ToList();
+        boards = Store.Boards.Values
+            .Where(b => b.IsArchived && (board is null || b.Id == board.Id) && Match(b.Name + " " + b.Description))
+            .OrderByDescending(b => b.ArchivedAt ?? b.UpdatedAt)
+            .ToList();
+        workspaces = board is not null ? [] : Store.Workspaces.Values
+            .Where(w => w.IsArchived && Match(w.Name + " " + w.Description))
+            .OrderByDescending(w => w.ArchivedAt ?? w.UpdatedAt)
+            .ToList();
+    }
+
+    private void BoardChanged(ChangeEventArgs e)
+    {
+        var id = e.Value?.ToString();
+        Nav.NavigateTo(string.IsNullOrEmpty(id) ? "projects/archive" : $"projects/archive?board={Uri.EscapeDataString(id)}");
+    }
+
+    private void RestoreCard(TaskCard card)
+    {
+        Cards.Restore(card);
+        var list = Store.FindList(card.ListId);
+        App.ToastWithUndo($"Restored “{card.Title}” to {list?.Name}.");
+    }
+
+    private async Task DeleteCard(TaskCard card)
+    {
+        if (!await Ui.ConfirmAsync("Delete card permanently?", $"“{card.Title}” and its checklists, comments and attachments will be deleted. You can undo this until you reload the page.", "Delete card")) return;
+        Cards.Delete(card);
+        App.ToastWithUndo($"Deleted “{card.Title}”.");
+    }
+
+    private void RestoreAllCards()
+    {
+        var shown = cards.ToList();
+        Store.Mutate("Restore cards", scope => { foreach (var c in shown) CardOps.Archive(scope, c, false); });
+        App.ToastWithUndo($"Restored {shown.Count} card{(shown.Count == 1 ? "" : "s")}.");
+    }
+
+    private async Task DeleteAllCards()
+    {
+        var shown = cards.ToList();
+        if (!await Ui.ConfirmAsync("Delete cards permanently?", $"{shown.Count} archived card{(shown.Count == 1 ? "" : "s")} will be deleted. You can undo this until you reload the page.", $"Delete {shown.Count} cards")) return;
+        Store.Mutate("Delete cards", scope => { foreach (var c in shown) scope.Remove(c); });
+        App.ToastWithUndo($"Deleted {shown.Count} card{(shown.Count == 1 ? "" : "s")}.");
+    }
+
+    private void RestoreList(BoardList list)
+    {
+        Lists.Restore(list);
+        App.ToastWithUndo($"Restored list “{list.Name}”.");
+    }
+
+    private async Task DeleteList(BoardList list)
+    {
+        var count = Store.CardsIn(list.Id).Count;
+        if (!await Ui.ConfirmAsync("Delete list permanently?", $"“{list.Name}” and its {count} card{(count == 1 ? "" : "s")} will be deleted. You can undo this until you reload the page.", "Delete list")) return;
+        Lists.Delete(list);
+        App.ToastWithUndo($"Deleted list “{list.Name}”.");
+    }
+
+    private void RestoreBoard(Board board)
+    {
+        Boards.Restore(board);
+        App.ToastWithUndo($"Restored board “{board.Name}”.");
+    }
+
+    private async Task DeleteBoard(Board board)
+    {
+        if (!await Ui.ConfirmAsync("Delete board permanently?", $"“{board.Name}” with all its lists, {Store.CardsOf(board.Id).Count} cards and activity history will be deleted. Type the board name to confirm.", "Delete board", requireText: board.Name)) return;
+        Boards.Delete(board);
+        App.ToastWithUndo($"Deleted board “{board.Name}”.");
+    }
+
+    private void RestoreWorkspace(Workspace workspace)
+    {
+        Workspaces.Restore(workspace);
+        App.ToastWithUndo($"Restored workspace “{workspace.Name}”.");
+    }
+
+    private async Task DeleteWorkspace(Workspace workspace)
+    {
+        var boardCount = Store.BoardsIn(workspace.Id).Count;
+        if (!await Ui.ConfirmAsync("Delete workspace permanently?", $"“{workspace.Name}” and its {boardCount} board{(boardCount == 1 ? "" : "s")} will be deleted. Type the workspace name to confirm.", "Delete workspace", requireText: workspace.Name)) return;
+        Workspaces.Delete(workspace);
+        App.ToastWithUndo($"Deleted workspace “{workspace.Name}”.");
+    }
+}

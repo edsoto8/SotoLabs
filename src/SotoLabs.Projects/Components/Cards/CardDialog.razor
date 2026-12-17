@@ -1,0 +1,741 @@
+@* Card details. Every change saves immediately; the description keeps an unsaved draft in localStorage. *@
+@inherits ProjectsComponent
+@implements IAsyncDisposable
+
+@if (card is not null && board is not null)
+{
+    var list = Store.FindList(card.ListId);
+    var today = DateOnly.FromDateTime(Store.Clock.Now.DateTime);
+    var dueState = DueDates.State(card, Store.Clock.Now, board.Settings.DueSoonDays);
+    <Modal Title="@card.Title" OnClose="Close" Class="pm-card-dialog" AutoFocus="false">
+        <HeaderContent>
+            @if (card.CoverColor is { } cover) { <div class="pm-cd-cover pm-bg-@Palette.OrDefault(cover)"></div> }
+            <button class="pm-btn pm-btn-subtle pm-icon-btn pm-cd-close" data-modal-close @onclick="Close" aria-label="Close" title="Close (Esc)"><Icon Name="x" /></button>
+            @if (card.IsArchived)
+            {
+                <div class="pm-banner" style="border-radius: 0"><Icon Name="archive" /> This card is archived.
+                    <button class="pm-btn pm-btn-sm" @onclick="() => Cards.Restore(card)">Restore</button>
+                    <button class="pm-btn pm-btn-sm pm-btn-danger" @onclick="Delete">Delete permanently</button></div>
+            }
+            <div class="pm-cd-head">
+                <input type="checkbox" class="pm-check" style="width: 20px; height: 20px; margin-top: 8px; accent-color: var(--pm-success)" checked="@card.IsComplete"
+                       @onchange="() => Cards.SetComplete(card, !card.IsComplete)" aria-label="Complete" title="@(card.IsComplete ? "Mark incomplete" : "Mark complete")" />
+                <textarea data-enter-commits data-escape-local id="pm-card-title" class="pm-cd-title" rows="1" value="@card.Title" @onchange="TitleChanged" @onkeydown="TitleKey" @onkeydown:stopPropagation
+                          aria-label="Card title" maxlength="500" spellcheck="true"></textarea>
+            </div>
+            <div class="pm-cd-sub">
+                in list
+                <select class="pm-select" style="width: auto; display: inline-block; min-height: 26px; padding: 0 6px" value="@card.ListId" @onchange="MoveToList" aria-label="List">
+                    @foreach (var l in Store.ActiveListsOf(board.Id)) { <option value="@l.Id">@l.Name</option> }
+                    @if (list is { IsArchived: true }) { <option value="@list.Id">@list.Name (archived)</option> }
+                </select>
+                on <a href="@($"projects/b/{board.Id}")">@board.Name</a> · <span class="pm-muted">#@card.Number</span>
+                @if (card.IsComplete && card.CompletedAt is { } completedAt) { <span class="pm-badge pm-badge-done" style="margin-left: 6px">Completed @completedAt.ToLocalTime().ToString("MMM d, HH:mm", CultureInfo.InvariantCulture)</span> }
+            </div>
+        </HeaderContent>
+        <ChildContent>
+            <div class="pm-cd-grid">
+                <div class="pm-cd-main">
+                    <div class="pm-cd-meta">
+                        <div class="pm-cd-meta-block">
+                            <span class="pm-label-text">Labels</span>
+                            <div class="pm-row" style="gap: 4px">
+                                @foreach (var id in card.LabelIds) { if (board.FindLabel(id) is { } l) { <LabelChip Label="l" /> } }
+                                <Popover ButtonClass="pm-btn pm-btn-sm pm-icon-btn" Title="Labels" AriaLabel="Edit labels" Tooltip="Edit labels" IsMenu="false">
+                                    <Button><Icon Name="plus" Size="14" /></Button>
+                                    <ChildContent Context="pop">
+                                        @foreach (var label in board.Labels)
+                                        {
+                                            <label class="pm-check pm-menu-item"><input type="checkbox" checked="@card.LabelIds.Contains(label.Id)" @onchange="() => Cards.ToggleLabel(card, label.Id)" /> <LabelChip Label="label" /></label>
+                                        }
+                                        <div class="pm-menu-sep"></div>
+                                        <form class="pm-row" style="flex-wrap: nowrap; padding: 0 4px" @onsubmit="CreateLabel" @onsubmit:preventDefault>
+                                            <input class="pm-input" placeholder="New label" @bind="newLabel" maxlength="60" aria-label="New label name" />
+                                            <button class="pm-btn pm-btn-sm" type="submit">Add</button>
+                                        </form>
+                                    </ChildContent>
+                                </Popover>
+                            </div>
+                        </div>
+                        <div class="pm-cd-meta-block">
+                            <label class="pm-label-text" for="pm-cd-priority">Priority</label>
+                            <select id="pm-cd-priority" class="pm-select" style="width: auto" value="@card.Priority" @onchange="PriorityChanged">
+                                @foreach (var p in Enum.GetValues<Priority>()) { <option value="@p">@p</option> }
+                            </select>
+                        </div>
+                        <div class="pm-cd-meta-block">
+                            <label class="pm-label-text" for="pm-cd-start">Start date</label>
+                            <input id="pm-cd-start" type="date" class="pm-input" style="width: auto" value="@DateText(card.StartDate)" @onchange="StartChanged" />
+                        </div>
+                        <div class="pm-cd-meta-block">
+                            <label class="pm-label-text" for="pm-cd-due">Due date @if (card.DueDate is not null) { <span class="pm-badge pm-badge-due-@dueState pm-small">@DueDates.Describe(dueState)</span> }</label>
+                            <div class="pm-row" style="flex-wrap: nowrap; gap: 4px">
+                                <input id="pm-cd-due" type="date" class="pm-input" style="width: auto" value="@DateText(card.DueDate)" @onchange="DueChanged" />
+                                <input type="time" class="pm-input" style="width: auto" value="@(card.DueTime?.ToString("HH:mm", CultureInfo.InvariantCulture))" @onchange="TimeChanged" disabled="@(card.DueDate is null)" aria-label="Due time (optional)" title="Optional due time" />
+                                @if (card.DueDate is not null || card.StartDate is not null)
+                                {
+                                    <button class="pm-btn pm-btn-subtle pm-btn-sm pm-icon-btn" title="Remove dates" aria-label="Remove dates" @onclick="() => Cards.SetDates(card, null, null, null)"><Icon Name="x" Size="14" /></button>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                    @if (dateError is not null) { <p class="pm-error-text">@dateError</p> }
+
+                    <section>
+                        <div class="pm-cd-section-head"><Icon Name="text" /><h3>Description</h3>
+                            @if (!editingDescription && card.Description.Length > 0) { <button class="pm-btn pm-btn-sm" @onclick="BeginDescription">Edit</button> }</div>
+                        @if (editingDescription)
+                        {
+                            @if (draftRestored) { <div class="pm-draft-note">Restored your unsaved draft.</div> }
+                            <textarea data-escape-local id="pm-cd-desc" class="pm-textarea" rows="8" value="@descriptionDraft" @oninput="DescriptionInput" @onkeydown="DescriptionKey" @onkeydown:stopPropagation
+                                      placeholder="Add a more detailed description… Markdown: **bold**, *italic*, `code`, - lists, [links](https://…)" aria-label="Description" maxlength="50000"></textarea>
+                            <div class="pm-row" style="margin-top: 6px">
+                                <button class="pm-btn pm-btn-primary pm-btn-sm" @onclick="SaveDescription">Save</button>
+                                <button class="pm-btn pm-btn-sm" @onclick="CancelDescription">Cancel</button>
+                                <span class="pm-small pm-muted">Ctrl+Enter to save · Esc to cancel (your draft is kept)</span>
+                            </div>
+                        }
+                        else if (card.Description.Length == 0)
+                        {
+                            <div class="pm-desc-view pm-desc-empty" role="button" tabindex="0" @onclick="BeginDescription" @onkeydown='e => { if (e.Key == "Enter") BeginDescription(); }'>Add a more detailed description…</div>
+                        }
+                        else
+                        {
+                            <div class="pm-desc-view pm-markdown" @onclick="DescriptionClick">@((MarkupString)Markdown.ToHtml(card.Description))</div>
+                        }
+                    </section>
+
+                    @if (board.CustomFields.Count > 0)
+                    {
+                        <section>
+                            <div class="pm-cd-section-head"><Icon Name="list" /><h3>Custom fields</h3></div>
+                            <div class="pm-fields-grid">
+                                @foreach (var field in board.CustomFields)
+                                {
+                                    card.CustomFieldValues.TryGetValue(field.Id, out var value);
+                                    var inputId = "pm-cf-" + field.Id;
+                                    <div class="pm-field" style="margin: 0">
+                                        <label for="@inputId">@field.Name</label>
+                                        @switch (field.Type)
+                                        {
+                                            case CustomFieldType.Checkbox:
+                                                <label class="pm-check"><input id="@inputId" type="checkbox" checked="@(value == "true")" @onchange='e => SetField(field, (bool)(e.Value ?? false) ? "true" : null)' /> @(value == "true" ? "Yes" : "No")</label>
+                                                break;
+                                            case CustomFieldType.Dropdown:
+                                                <select id="@inputId" class="pm-select" value="@(value ?? "")" @onchange="e => SetField(field, e.Value?.ToString())">
+                                                    <option value="">—</option>
+                                                    @foreach (var o in field.Options) { <option value="@o">@o</option> }
+                                                </select>
+                                                break;
+                                            case CustomFieldType.Date:
+                                                <input id="@inputId" type="date" class="pm-input" value="@value" @onchange="e => SetField(field, e.Value?.ToString())" />
+                                                break;
+                                            case CustomFieldType.Number:
+                                                <input id="@inputId" type="number" step="any" class="pm-input" value="@value" @onchange="e => SetNumber(field, e.Value?.ToString())" />
+                                                break;
+                                            case CustomFieldType.Url:
+                                                <div class="pm-row" style="flex-wrap: nowrap; gap: 4px">
+                                                    <input id="@inputId" type="url" class="pm-input" value="@value" placeholder="https://" @onchange="e => SetUrl(field, e.Value?.ToString())" />
+                                                    @if (Links.SafeHref(value) is { } href) { <a class="pm-btn pm-btn-sm pm-icon-btn" href="@href" target="_blank" rel="noopener noreferrer nofollow" title="Open link" aria-label="Open link"><Icon Name="link" Size="14" /></a> }
+                                                </div>
+                                                break;
+                                            default:
+                                                <input id="@inputId" class="pm-input" value="@value" maxlength="5000" @onchange="e => SetField(field, e.Value?.ToString())" />
+                                                break;
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        </section>
+                    }
+
+                    <div data-checklists @ref="checklistsRoot">
+                        @foreach (var checklist in card.Checklists)
+                        {
+                            <ChecklistEditor @key="checklist.Id" Card="card" Checklist="checklist" />
+                        }
+                    </div>
+
+                    @if (card.Attachments.Count > 0)
+                    {
+                        <section>
+                            <div class="pm-cd-section-head"><Icon Name="paperclip" /><h3>Attachments</h3></div>
+                            @foreach (var attachment in card.Attachments)
+                            {
+                                <div class="pm-attachment" @key="attachment.Id">
+                                    @if (attachment.Kind == AttachmentKind.Link)
+                                    {
+                                        var kind = Links.Classify(attachment.Url ?? "");
+                                        <div class="pm-attachment-thumb">@(kind == LinkKind.Web ? "link" : "GitHub")</div>
+                                        <div class="pm-attachment-info">
+                                            <a class="pm-attachment-name" href="@Links.SafeHref(attachment.Url)" target="_blank" rel="noopener noreferrer nofollow">@attachment.Name</a>
+                                            <span class="pm-small pm-muted">@KindText(kind) · @attachment.Url · added @attachment.AddedAt.ToLocalTime().ToString("MMM d, yyyy", CultureInfo.InvariantCulture)</span>
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <div class="pm-attachment-thumb">
+                                            @if (thumbnails.TryGetValue(attachment.Id, out var url) && url is not null) { <img src="@url" alt="" /> }
+                                            else { @Extension(attachment.Name) }
+                                        </div>
+                                        <div class="pm-attachment-info">
+                                            <span class="pm-attachment-name">@attachment.Name</span>
+                                            <span class="pm-small pm-muted">@Size(attachment.Size) · @(attachment.ContentType.Length > 0 ? attachment.ContentType : "file") · added @attachment.AddedAt.ToLocalTime().ToString("MMM d, yyyy", CultureInfo.InvariantCulture)</span>
+                                            <div class="pm-row" style="gap: 4px; margin-top: 2px">
+                                                @if (CanPreview(attachment)) { <button class="pm-btn pm-btn-sm" @onclick="() => Preview(attachment)"><Icon Name="eye" Size="14" /> Preview</button> }
+                                                <button class="pm-btn pm-btn-sm" @onclick="() => Download(attachment)"><Icon Name="download" Size="14" /> Download</button>
+                                            </div>
+                                        </div>
+                                    }
+                                    <button class="pm-btn pm-btn-subtle pm-btn-sm pm-icon-btn" title="Remove attachment" aria-label="Remove @attachment.Name" @onclick="() => RemoveAttachment(attachment)"><Icon Name="trash" Size="14" /></button>
+                                </div>
+                            }
+                        </section>
+                    }
+
+                    <section>
+                        <div class="pm-cd-section-head"><Icon Name="comment" /><h3>Comments</h3></div>
+                        <textarea class="pm-textarea" style="min-height: 56px" placeholder="Write a note…" value="@commentDraft" @oninput="e => commentDraft = e.Value?.ToString() ?? string.Empty"
+                                  @onkeydown="CommentKey" @onkeydown:stopPropagation aria-label="New comment" maxlength="20000"></textarea>
+                        <div class="pm-row" style="margin: 6px 0 12px"><button class="pm-btn pm-btn-primary pm-btn-sm" disabled="@string.IsNullOrWhiteSpace(commentDraft)" @onclick="AddComment">Save comment</button></div>
+                        @foreach (var comment in card.Comments.AsEnumerable().Reverse())
+                        {
+                            <div class="pm-comment" @key="comment.Id">
+                                <span class="pm-small pm-muted">@comment.CreatedAt.ToLocalTime().ToString("MMM d, yyyy HH:mm", CultureInfo.InvariantCulture)@(comment.EditedAt is not null ? " (edited)" : "")</span>
+                                @if (editingCommentId == comment.Id)
+                                {
+                                    <textarea data-escape-local class="pm-textarea" @bind="editingCommentText" @bind:event="oninput" @onkeydown:stopPropagation aria-label="Edit comment"></textarea>
+                                    <div class="pm-row"><button class="pm-btn pm-btn-primary pm-btn-sm" @onclick="() => SaveComment(comment)">Save</button><button class="pm-btn pm-btn-sm" @onclick="() => editingCommentId = null">Cancel</button></div>
+                                }
+                                else
+                                {
+                                    <div class="pm-comment-body pm-markdown">@((MarkupString)Markdown.ToHtml(comment.Text))</div>
+                                    <div class="pm-row" style="gap: 4px">
+                                        <button class="pm-btn pm-btn-subtle pm-btn-sm" @onclick="() => { editingCommentId = comment.Id; editingCommentText = comment.Text; }">Edit</button>
+                                        <button class="pm-btn pm-btn-subtle pm-btn-sm" @onclick="() => DeleteComment(comment)">Delete</button>
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </section>
+
+                    <section>
+                        <div class="pm-cd-section-head"><Icon Name="info" /><h3>Activity</h3></div>
+                        @{ var activity = Store.ActivityOfCard(card).Reverse().ToList(); }
+                        <ul class="pm-activity">
+                            @foreach (var entry in activity.Take(showAllActivity ? int.MaxValue : 15))
+                            {
+                                <li><time datetime="@entry.Timestamp.ToString("o", CultureInfo.InvariantCulture)">@entry.Timestamp.ToLocalTime().ToString("MMM d, yyyy HH:mm", CultureInfo.InvariantCulture)</time>@ActivityText.Describe(entry)</li>
+                            }
+                        </ul>
+                        @if (activity.Count == 0) { <p class="pm-muted pm-small">No activity recorded yet.</p> }
+                        @if (!showAllActivity && activity.Count > 15) { <button class="pm-btn pm-btn-sm" style="margin-top: 6px" @onclick="() => showAllActivity = true">Show all @activity.Count entries</button> }
+                        <p class="pm-small pm-muted" style="margin-top: 8px">Created @card.CreatedAt.ToLocalTime().ToString("MMM d, yyyy HH:mm", CultureInfo.InvariantCulture) · Last modified @card.UpdatedAt.ToLocalTime().ToString("MMM d, yyyy HH:mm", CultureInfo.InvariantCulture)</p>
+                    </section>
+                </div>
+
+                <aside class="pm-cd-side" aria-label="Card actions">
+                    <h4>Add to card</h4>
+                    <Popover ButtonClass="pm-btn pm-btn-sm pm-btn-block" Title="Add checklist" IsMenu="false" WrapClass="pm-block">
+                        <Button><Icon Name="checklist" /> Checklist</Button>
+                        <ChildContent Context="pop">
+                            <form @onsubmit="async () => { await pop.Close(); AddChecklist(); }" @onsubmit:preventDefault>
+                                <div class="pm-field"><label for="pm-new-checklist">Title</label><input id="pm-new-checklist" class="pm-input" @bind="newChecklist" maxlength="200" /></div>
+                                @if (OtherChecklists.Any())
+                                {
+                                    <div class="pm-field"><label>Copy items from</label>
+                                        <select class="pm-select" @bind="copyChecklistId"><option value="">(none)</option>
+                                            @foreach (var (c, cl) in OtherChecklists) { <option value="@cl.Id">@c.Title › @cl.Title</option> }
+                                        </select></div>
+                                }
+                                <button type="submit" class="pm-btn pm-btn-primary pm-btn-sm">Add</button>
+                            </form>
+                        </ChildContent>
+                    </Popover>
+                    <label class="pm-btn pm-btn-sm pm-btn-block" style="cursor: pointer"><Icon Name="paperclip" /> Attach file
+                        <input type="file" multiple @ref="fileInput" @onchange="UploadFiles" class="pm-sr-only" accept="@string.Join(",", AllowedExtensions.Select(e => "." + e))" /></label>
+                    <Popover ButtonClass="pm-btn pm-btn-sm pm-btn-block" Title="Attach a link" IsMenu="false">
+                        <Button><Icon Name="link" /> Link</Button>
+                        <ChildContent Context="pop">
+                            <form @onsubmit="async () => { if (AddLink()) await pop.Close(); }" @onsubmit:preventDefault>
+                                <div class="pm-field"><label for="pm-link-url">URL</label><input id="pm-link-url" class="pm-input" @bind="linkUrl" placeholder="https://github.com/owner/repo/issues/1" /></div>
+                                <div class="pm-field"><label for="pm-link-name">Display text (optional)</label><input id="pm-link-name" class="pm-input" @bind="linkName" maxlength="200" /></div>
+                                @if (linkError is not null) { <p class="pm-error-text">@linkError</p> }
+                                <button type="submit" class="pm-btn pm-btn-primary pm-btn-sm">Attach</button>
+                            </form>
+                        </ChildContent>
+                    </Popover>
+                    <Popover ButtonClass="pm-btn pm-btn-sm pm-btn-block" Title="Cover" IsMenu="false">
+                        <Button><Icon Name="image" /> Cover</Button>
+                        <ChildContent Context="pop">
+                            <ColorPicker Value="@card.CoverColor" ValueChanged="c => Cards.SetCover(card, c)" AllowNone="true" Label="Cover color" />
+                        </ChildContent>
+                    </Popover>
+                    <Popover ButtonClass="pm-btn pm-btn-sm pm-btn-block" Title="Repeat" IsMenu="false" OpenChanged="o => { if (o) BeginRecurrence(); }">
+                        <Button><Icon Name="repeat" /> @(card.Recurrence is { Enabled: true } r ? RecurrenceService.Describe(r) : "Repeat")</Button>
+                        <ChildContent Context="pop">
+                            <RecurrenceEditor Card="card" Rule="recurrenceDraft" OnSave="async rule => { Cards.SetRecurrence(card, rule); await pop.Close(); }" />
+                        </ChildContent>
+                    </Popover>
+
+                    <h4>Actions</h4>
+                    <button class="pm-btn pm-btn-sm" @onclick="() => Cards.SetComplete(card, !card.IsComplete)"><Icon Name="check" /> @(card.IsComplete ? "Mark incomplete" : "Mark complete")</button>
+                    <button class="pm-btn pm-btn-sm" @onclick='() => moveMode = "move"'><Icon Name="move" /> Move</button>
+                    <button class="pm-btn pm-btn-sm" @onclick='() => moveMode = "copy"'><Icon Name="copy" /> Copy</button>
+                    <button class="pm-btn pm-btn-sm" @onclick="Duplicate"><Icon Name="copy" /> Duplicate</button>
+                    <button class="pm-btn pm-btn-sm" @onclick="CopyLink"><Icon Name="link" /> Copy link</button>
+                    @if (card.IsArchived)
+                    {
+                        <button class="pm-btn pm-btn-sm" @onclick="() => Cards.Restore(card)"><Icon Name="undo" /> Restore</button>
+                        <button class="pm-btn pm-btn-sm pm-btn-danger" @onclick="Delete"><Icon Name="trash" /> Delete</button>
+                    }
+                    else
+                    {
+                        <button class="pm-btn pm-btn-sm" @onclick="Archive"><Icon Name="archive" /> Archive</button>
+                    }
+                </aside>
+            </div>
+        </ChildContent>
+    </Modal>
+
+    @if (moveMode is not null)
+    {
+        <MoveCardDialog Card="card" Copy="@(moveMode == "copy")" OnClose="() => moveMode = null" />
+    }
+    @if (preview is not null)
+    {
+        <Modal Title="@preview.Name" OnClose="ClosePreview" Class="pm-modal-xl">
+            @if (previewUrl is not null) { <img class="pm-preview" src="@previewUrl" alt="@preview.Name" /> }
+            else if (previewText is not null) { <pre class="pm-preview-text">@previewText</pre> }
+            else { <p class="pm-muted">Loading…</p> }
+        </Modal>
+    }
+}
+
+@code {
+    private static readonly string[] AllowedExtensions = AttachmentRules.AllowedExtensions;
+    private static readonly string[] TextExtensions = ["txt", "md", "csv", "tsv", "json", "log", "xml", "yml", "yaml"];
+
+    private TaskCard? card;
+    private Board? board;
+    private ElementReference fileInput;
+    private ElementReference checklistsRoot;
+    private DotNetObjectReference<CardDialog>? selfRef;
+    private int checklistSortable;
+    private bool editingDescription;
+    private bool draftRestored;
+    private string descriptionDraft = "";
+    private CancellationTokenSource? draftDebounce;
+    private string commentDraft = "";
+    private string? editingCommentId;
+    private string editingCommentText = "";
+    private bool showAllActivity;
+    private string newLabel = "";
+    private string newChecklist = "Checklist";
+    private string? copyChecklistId;
+    private string linkUrl = "";
+    private string linkName = "";
+    private string? linkError;
+    private string? dateError;
+    private string? moveMode;
+    private RecurrenceRule recurrenceDraft = new();
+    private readonly Dictionary<string, string?> thumbnails = [];
+    private Attachment? preview;
+    private string? previewUrl;
+    private string? previewText;
+    private bool focusDescription;
+
+    [Parameter, EditorRequired] public TaskCard Card { get; set; } = null!;
+
+    private string DraftKey => $"sotolabs.projects.draft.{Card.Id}";
+
+    protected override void OnParametersSet() => Resolve();
+
+    private void Resolve()
+    {
+        card = Store.FindCard(Card.Id);
+        board = card is null ? null : Store.FindBoard(card.BoardId);
+    }
+
+    protected override void OnStoreChanged() => InvokeAsync(async () =>
+    {
+        Resolve();
+        if (card is null) { Ui.OpenCard(null); return; }
+        await LoadThumbnails();
+        StateHasChanged();
+    });
+
+    protected override async Task OnInitializedAsync()
+    {
+        var draft = await Js.GetItem(DraftKey);
+        if (!string.IsNullOrEmpty(draft) && draft != Card.Description)
+        {
+            descriptionDraft = draft;
+            editingDescription = true;
+            draftRestored = true;
+        }
+        await LoadThumbnails();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            selfRef = DotNetObjectReference.Create(this);
+            await Js.Focus(editingDescription ? "#pm-cd-desc" : "#pm-card-title");
+            checklistSortable = await Js.Call<int>("makeSortable", checklistsRoot, new
+            {
+                item = "[data-item-id]",
+                container = "[data-checklist-id]",
+                handle = ".pm-grip",
+                axis = "y",
+                itemId = "data-item-id",
+                containerId = "data-checklist-id",
+                method = nameof(OnItemDrop),
+            }, selfRef);
+        }
+        if (focusDescription)
+        {
+            focusDescription = false;
+            await Js.Focus("#pm-cd-desc");
+        }
+    }
+
+    [JSInvokable]
+    public Task OnItemDrop(string itemId, string checklistId, string? beforeId)
+    {
+        var target = card?.Checklists.Find(c => c.Id == checklistId);
+        if (card is null || target is null) return Task.CompletedTask;
+        // MoveItem takes the final index, counted without the moved item.
+        var others = target.Items.Where(i => i.Id != itemId).ToList();
+        var index = beforeId is null ? others.Count : others.FindIndex(i => i.Id == beforeId);
+        Cards.MoveItem(card, itemId, checklistId, index < 0 ? others.Count : index);
+        return Task.CompletedTask;
+    }
+
+    private void Close() => Ui.OpenCard(null);
+
+    private static string? DateText(DateOnly? date) => date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    private static DateOnly? ParseDate(object? value) =>
+        DateOnly.TryParseExact(value?.ToString(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
+
+    private void TitleChanged(ChangeEventArgs e)
+    {
+        var title = (e.Value?.ToString() ?? "").ReplaceLineEndings(" ").Trim();
+        if (title.Length > 0) Cards.Rename(card!, title);
+        else StateHasChanged();
+    }
+
+    private async Task TitleKey(KeyboardEventArgs e)
+    {
+        // Enter commits (via change on blur); Escape closes the dialog.
+        if (e.Key == "Enter") await Js.Call("focus", "#pm-cd-priority");
+        else if (e.Key == "Escape") Close();
+    }
+
+    private void MoveToList(ChangeEventArgs e)
+    {
+        var listId = e.Value?.ToString();
+        if (string.IsNullOrEmpty(listId) || listId == card!.ListId) return;
+        Try(() => Cards.Move(card, listId, Store.ActiveCardsIn(listId).Count));
+    }
+
+    private void PriorityChanged(ChangeEventArgs e)
+    {
+        if (Enum.TryParse<Priority>(e.Value?.ToString(), out var p)) Cards.SetPriority(card!, p);
+    }
+
+    private void StartChanged(ChangeEventArgs e) => SetDates(ParseDate(e.Value), card!.DueDate, card.DueTime);
+
+    private void DueChanged(ChangeEventArgs e) => SetDates(card!.StartDate, ParseDate(e.Value), card.DueTime);
+
+    private void TimeChanged(ChangeEventArgs e) =>
+        SetDates(card!.StartDate, card.DueDate, TimeOnly.TryParse(e.Value?.ToString(), CultureInfo.InvariantCulture, out var t) ? t : null);
+
+    private void SetDates(DateOnly? start, DateOnly? due, TimeOnly? time)
+    {
+        dateError = start is not null && due is not null && start > due ? "The start date is after the due date." : null;
+        Cards.SetDates(card!, start, due, time);
+    }
+
+    private void CreateLabel()
+    {
+        if (string.IsNullOrWhiteSpace(newLabel)) return;
+        var color = Palette.Keys[board!.Labels.Count % Palette.Keys.Count];
+        var label = Boards.AddLabel(board, newLabel, color);
+        Cards.ToggleLabel(card!, label.Id);
+        newLabel = "";
+    }
+
+    // ---------------------------------------------------------- description (with draft recovery)
+
+    private void BeginDescription()
+    {
+        descriptionDraft = card!.Description;
+        editingDescription = true;
+        draftRestored = false;
+        focusDescription = true;
+    }
+
+    private void DescriptionClick(MouseEventArgs e)
+    {
+        // Clicking a link inside the rendered description should not open the editor (links open in a new tab).
+        BeginDescription();
+    }
+
+    private async Task DescriptionInput(ChangeEventArgs e)
+    {
+        descriptionDraft = e.Value?.ToString() ?? "";
+        draftDebounce?.Cancel();
+        draftDebounce = new CancellationTokenSource();
+        try
+        {
+            await Task.Delay(400, draftDebounce.Token);
+            await Js.SetItem(DraftKey, descriptionDraft);
+        }
+        catch (TaskCanceledException)
+        {
+        }
+    }
+
+    private async Task DescriptionKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && (e.CtrlKey || e.MetaKey)) await SaveDescription();
+        else if (e.Key == "Escape") await CancelDescription(keepDraft: true);
+    }
+
+    private async Task SaveDescription()
+    {
+        draftDebounce?.Cancel();
+        Cards.SetDescription(card!, descriptionDraft.TrimEnd());
+        editingDescription = false;
+        draftRestored = false;
+        await Js.RemoveItem(DraftKey);
+    }
+
+    private Task CancelDescription() => CancelDescription(keepDraft: false);
+
+    private async Task CancelDescription(bool keepDraft)
+    {
+        draftDebounce?.Cancel();
+        editingDescription = false;
+        draftRestored = false;
+        if (keepDraft && descriptionDraft != card!.Description) await Js.SetItem(DraftKey, descriptionDraft);
+        else await Js.RemoveItem(DraftKey);
+    }
+
+    // ---------------------------------------------------------- fields
+
+    private void SetField(CustomFieldDefinition field, string? value) => Cards.SetCustomField(card!, field.Id, value?.Trim());
+
+    private void SetNumber(CustomFieldDefinition field, string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) { SetField(field, null); return; }
+        if (double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var n))
+            SetField(field, n.ToString("R", CultureInfo.InvariantCulture));
+    }
+
+    private void SetUrl(CustomFieldDefinition field, string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) { SetField(field, null); return; }
+        if (Links.TryNormalize(value, out var url)) SetField(field, url);
+        else Ui.ShowToast("Enter a full http:// or https:// address.", ToastKind.Error);
+    }
+
+    // ---------------------------------------------------------- checklists, comments
+
+    private IEnumerable<(TaskCard, Checklist)> OtherChecklists =>
+        Store.CardsOf(board!.Id).Where(c => !c.IsArchived).SelectMany(c => c.Checklists.Select(cl => (c, cl))).Take(50);
+
+    private void AddChecklist()
+    {
+        var source = copyChecklistId is null ? null : Store.CardsOf(board!.Id).SelectMany(c => c.Checklists).FirstOrDefault(c => c.Id == copyChecklistId);
+        Cards.AddChecklist(card!, newChecklist, source);
+        newChecklist = "Checklist";
+        copyChecklistId = null;
+    }
+
+    private async Task CommentKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && (e.CtrlKey || e.MetaKey))
+        {
+            AddComment();
+        }
+    }
+
+    private void AddComment()
+    {
+        if (Cards.AddComment(card!, commentDraft) is not null) commentDraft = "";
+    }
+
+    private void SaveComment(Comment comment)
+    {
+        Cards.EditComment(card!, comment.Id, editingCommentText);
+        editingCommentId = null;
+    }
+
+    private void DeleteComment(Comment comment)
+    {
+        Cards.DeleteComment(card!, comment.Id);
+        App.ToastWithUndo("Comment deleted.");
+    }
+
+    // ---------------------------------------------------------- attachments
+
+    private static string Extension(string name)
+    {
+        var dot = name.LastIndexOf('.');
+        return dot >= 0 && dot < name.Length - 1 ? name[(dot + 1)..].ToLowerInvariant() : "file";
+    }
+
+    private static string Size(long bytes) =>
+        bytes >= 1048576 ? $"{bytes / 1048576.0:0.#} MB" : bytes >= 1024 ? $"{bytes / 1024.0:0.#} KB" : $"{bytes} B";
+
+    private static string KindText(LinkKind kind) => kind switch
+    {
+        LinkKind.GitHubRepository => "GitHub repository",
+        LinkKind.GitHubIssue => "GitHub issue",
+        LinkKind.GitHubPullRequest => "GitHub pull request",
+        _ => "Link",
+    };
+
+    private static bool IsImage(Attachment a) => a.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase);
+
+    private static bool CanPreview(Attachment a) => a.FileId is not null && (IsImage(a) || TextExtensions.Contains(Extension(a.Name)));
+
+    private async Task LoadThumbnails()
+    {
+        if (card is null) return;
+        foreach (var attachment in card.Attachments)
+        {
+            if (attachment.FileId is null || !IsImage(attachment) || thumbnails.ContainsKey(attachment.Id)) continue;
+            thumbnails[attachment.Id] = await Js.Call<string?>("imageUrl", attachment.FileId);
+        }
+    }
+
+    private async Task UploadFiles()
+    {
+        var results = await Js.StoreInputFiles(fileInput, Store.Settings.MaxAttachmentBytes, AllowedExtensions);
+        var added = 0;
+        foreach (var result in results)
+        {
+            if (!result.Ok || result.Id is null)
+            {
+                Ui.ShowToast($"{result.Name}: {result.Error}", ToastKind.Error);
+                continue;
+            }
+            Cards.AddAttachment(card!, new Attachment
+            {
+                Kind = AttachmentKind.File,
+                FileId = result.Id,
+                Name = result.Name,
+                Size = result.Size,
+                ContentType = result.Type ?? "",
+            });
+            added++;
+        }
+        if (added > 0) Ui.ShowToast($"Attached {added} file{(added == 1 ? "" : "s")}.", ToastKind.Success);
+        await LoadThumbnails();
+    }
+
+    private bool AddLink()
+    {
+        linkError = null;
+        try
+        {
+            Cards.AddLink(card!, linkUrl, linkName);
+            linkUrl = "";
+            linkName = "";
+            return true;
+        }
+        catch (ArgumentException ex)
+        {
+            linkError = ex.Message;
+            return false;
+        }
+    }
+
+    private async Task Download(Attachment attachment)
+    {
+        if (!await Js.Call<bool>("downloadStoredFile", attachment.FileId, attachment.Name))
+            Ui.ShowToast("The file is no longer stored in this browser.", ToastKind.Error);
+    }
+
+    private async Task Preview(Attachment attachment)
+    {
+        preview = attachment;
+        previewUrl = null;
+        previewText = null;
+        if (IsImage(attachment)) previewUrl = await Js.Call<string?>("imageUrl", attachment.FileId);
+        else previewText = await Js.Call<string?>("readStoredText", attachment.FileId, 200_000) ?? "(The file is no longer stored in this browser.)";
+    }
+
+    private async Task ClosePreview()
+    {
+        if (previewUrl is not null) await Js.Call("revokeUrl", previewUrl);
+        preview = null;
+        previewUrl = null;
+        previewText = null;
+    }
+
+    private void RemoveAttachment(Attachment attachment)
+    {
+        Cards.RemoveAttachment(card!, attachment.Id);
+        App.ToastWithUndo($"Removed “{attachment.Name}”.");
+    }
+
+    // ---------------------------------------------------------- recurrence & actions
+
+    private void BeginRecurrence()
+    {
+        var today = DateOnly.FromDateTime(Store.Clock.Now.DateTime);
+        recurrenceDraft = card!.Recurrence is { } r
+            ? new RecurrenceRule { Enabled = r.Enabled, Frequency = r.Frequency, Interval = r.Interval, DaysOfWeek = [.. r.DaysOfWeek], NextOccurrence = r.NextOccurrence, DayOfMonth = r.DayOfMonth, TargetListId = r.TargetListId }
+            : new RecurrenceRule { Enabled = true, Frequency = RecurrenceFrequency.Weekly, NextOccurrence = card.DueDate is { } d && d > today ? d : today.AddDays(1) };
+    }
+
+    private void Duplicate()
+    {
+        var copy = Cards.Duplicate(card!);
+        App.ToastWithUndo($"Duplicated as “{copy.Title}”.");
+    }
+
+    private async Task CopyLink()
+    {
+        var url = Nav.ToAbsoluteUri($"projects/b/{card!.BoardId}?card={card.Id}").ToString();
+        Ui.ShowToast(await Js.CopyText(url) ? "Link copied." : "Could not copy the link.", ToastKind.Info);
+    }
+
+    private void Archive()
+    {
+        Cards.Archive(card!);
+        App.ToastWithUndo($"Archived “{card!.Title}”.");
+        Close();
+    }
+
+    private async Task Delete()
+    {
+        if (!await Ui.ConfirmAsync("Delete card?", $"“{card!.Title}” will be permanently deleted. You can undo this until you reload the page.", "Delete card")) return;
+        var title = card.Title;
+        Close();
+        Cards.Delete(card);
+        App.ToastWithUndo($"Deleted “{title}”.");
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            if (editingDescription && descriptionDraft != card?.Description) await Js.SetItem(DraftKey, descriptionDraft);
+            if (checklistSortable != 0) await Js.Call("disposeSortable", checklistSortable);
+            foreach (var url in thumbnails.Values) if (url is not null) await Js.Call("revokeUrl", url);
+            if (previewUrl is not null) await Js.Call("revokeUrl", previewUrl);
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        selfRef?.Dispose();
+        Dispose();
+    }
+}

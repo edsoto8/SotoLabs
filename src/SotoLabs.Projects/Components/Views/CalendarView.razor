@@ -1,0 +1,298 @@
+@* Calendar view: cards on their due dates in a Monday-first month or week grid. Cards without a due date are listed below. *@
+@inherits ProjectsComponent
+
+<div class="pm-view pm-cal">
+    <div class="pm-view-bar">
+        <div class="pm-cal-nav" role="group" aria-label="Calendar navigation">
+            <button type="button" class="pm-btn pm-btn-sm pm-icon-btn" @onclick="() => Shift(-1)" aria-label="@(mode == CalendarMode.Month ? "Previous month" : "Previous week")"
+                    title="@(mode == CalendarMode.Month ? "Previous month" : "Previous week")"><Icon Name="chevron-left" /></button>
+            <button type="button" class="pm-btn pm-btn-sm" @onclick="GoToday">Today</button>
+            <button type="button" class="pm-btn pm-btn-sm pm-icon-btn" @onclick="() => Shift(1)" aria-label="@(mode == CalendarMode.Month ? "Next month" : "Next week")"
+                    title="@(mode == CalendarMode.Month ? "Next month" : "Next week")"><Icon Name="chevron-right" /></button>
+        </div>
+        <h2 class="pm-view-title" aria-live="polite">@CalendarMath.Title(anchor, mode)</h2>
+        <span class="pm-spacer"></span>
+        <span class="pm-view-count pm-small">@PeriodCountText</span>
+        <div class="pm-seg" role="group" aria-label="Calendar period">
+            <button type="button" class="pm-btn pm-btn-sm" aria-pressed="@(mode == CalendarMode.Month ? "true" : "false")" @onclick="() => SetMode(CalendarMode.Month)">Month</button>
+            <button type="button" class="pm-btn pm-btn-sm" aria-pressed="@(mode == CalendarMode.Week ? "true" : "false")" @onclick="() => SetMode(CalendarMode.Week)">Week</button>
+        </div>
+    </div>
+
+    <div class="pm-cal-scroll">
+        <div class="pm-cal-grid @(mode == CalendarMode.Week ? "pm-cal-week" : "pm-cal-month")">
+            @foreach (var name in WeekdayNames)
+            {
+                <div class="pm-cal-weekday" aria-hidden="true">@name</div>
+            }
+            @foreach (var day in days)
+            {
+                var cards = byDay.TryGetValue(day, out var list) ? list : NoCards;
+                var isToday = day == today;
+                var outside = mode == CalendarMode.Month && day.Month != anchor.Month;
+                var expanded = mode == CalendarMode.Week || expandedDays.Contains(day);
+                var shown = expanded || cards.Count <= MaxChips ? cards.Count : MaxChips - 1;
+                <div @key="day" role="group" class="pm-cal-day @(isToday ? "pm-cal-today" : null) @(outside ? "pm-cal-outside" : null) @(day.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday ? "pm-cal-weekend" : null)"
+                         aria-label="@DayLabel(day, cards.Count)">
+                    <div class="pm-cal-day-head">
+                        <time datetime="@day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)" aria-current="@(isToday ? "date" : null)">
+                            <span class="pm-cal-wd" aria-hidden="true">@day.ToString("ddd", CultureInfo.InvariantCulture)</span>
+                            <span class="pm-cal-num">@DayNumberText(day)</span>
+                        </time>
+                        @if (isToday) { <span class="pm-cal-today-tag">Today</span> }
+                    </div>
+                    @if (cards.Count > 0)
+                    {
+                        <ul class="pm-cal-chips">
+                            @for (var i = 0; i < shown; i++)
+                            {
+                                var card = cards[i];
+                                <li @key="card.Id">@Chip(card)</li>
+                            }
+                        </ul>
+                        @if (shown < cards.Count)
+                        {
+                            <button type="button" class="pm-cal-more" @onclick="() => Expand(day)" aria-label="@($"Show {cards.Count - shown} more cards due {LongDate(day)}")">
+                                +@(cards.Count - shown) more
+                            </button>
+                        }
+                        else if (mode == CalendarMode.Month && expandedDays.Contains(day))
+                        {
+                            <button type="button" class="pm-cal-more" @onclick="() => Collapse(day)" aria-label="@($"Show fewer cards for {LongDate(day)}")">Show less</button>
+                        }
+                    }
+                </div>
+            }
+        </div>
+    </div>
+
+    @if (cardCount == 0)
+    {
+        <p class="pm-view-note pm-small" role="status">
+            @(Filter.IsActive ? "No cards match the filter." : "This board has no cards yet.")
+        </p>
+    }
+    else if (dueOutsidePeriod > 0 && periodCount == 0)
+    {
+        <p class="pm-view-note pm-small" role="status">No cards are due in this period. @dueOutsidePeriod card@(dueOutsidePeriod == 1 ? " is" : "s are") due in other periods.</p>
+    }
+
+    <section class="pm-panel pm-cal-nodue" aria-label="Cards without a due date">
+        <button type="button" class="pm-cal-nodue-toggle" aria-expanded="@(showNoDue ? "true" : "false")" aria-controls="pm-cal-nodue-list" @onclick="ToggleNoDue">
+            <Icon Name="@(showNoDue ? "chevron-down" : "chevron-right")" Size="14" />
+            <span>No due date</span>
+            <span class="pm-cal-count">@noDue.Count</span>
+        </button>
+        @if (showNoDue)
+        {
+            <div id="pm-cal-nodue-list">
+                @if (noDue.Count == 0)
+                {
+                    <p class="pm-small pm-muted">Every @(Filter.IsActive ? "matching " : "")card has a due date.</p>
+                }
+                else
+                {
+                    <p class="pm-small pm-muted">Open a card to give it a due date.</p>
+                    <ul class="pm-cal-chips pm-cal-nodue-chips">
+                        @foreach (var card in noDue.Take(noDueLimit))
+                        {
+                            <li @key="card.Id">@Chip(card)</li>
+                        }
+                    </ul>
+                    @if (noDue.Count > noDueLimit)
+                    {
+                        <button type="button" class="pm-btn pm-btn-sm" @onclick="() => noDueLimit += NoDuePage">Show more (@(noDue.Count - noDueLimit) remaining)</button>
+                    }
+                }
+            </div>
+        }
+    </section>
+</div>
+
+@code {
+    private const int MaxChips = 4;
+    private static readonly IReadOnlyList<TaskCard> NoCards = [];
+    private const int NoDuePage = 200;
+    private static readonly string[] WeekdayNames = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+    private CalendarMode mode = CalendarMode.Month;
+    private DateOnly anchor;
+    private DateOnly today;
+    private IReadOnlyList<DateOnly> days = [];
+    private Dictionary<DateOnly, List<TaskCard>> byDay = [];
+    private List<TaskCard> noDue = [];
+    private List<TaskCard> matching = [];
+    private readonly HashSet<DateOnly> expandedDays = [];
+    private bool showNoDue;
+    private int noDueLimit = NoDuePage;
+    private int cardCount;
+    private int periodCount;
+    private int dueOutsidePeriod;
+
+    private long seenVersion = long.MinValue;
+    private string? seenBoardId;
+    private CardFilter? seenFilter;
+    private DateTimeOffset seenNow;
+
+    [Parameter, EditorRequired] public Board Board { get; set; } = null!;
+    [Parameter, EditorRequired] public CardFilter Filter { get; set; } = null!;
+    [Parameter] public DateTimeOffset Now { get; set; }
+    /// <summary>Changes whenever store data or the filter changes, so the view recomputes.</summary>
+    [Parameter] public long Version { get; set; }
+
+    // The board page re-renders this view (with a new Version) on every store change.
+    protected override void OnStoreChanged() { }
+
+    protected override void OnUiChanged() { }
+
+    protected override void OnParametersSet()
+    {
+        var newToday = DateOnly.FromDateTime(Now.DateTime);
+        var boardChanged = seenBoardId != Board.Id;
+        if (boardChanged)
+        {
+            anchor = newToday;
+            expandedDays.Clear();
+            noDueLimit = NoDuePage;
+        }
+        else if (newToday != today && anchor == today)
+        {
+            // Midnight passed while the current period was shown: follow today.
+            anchor = newToday;
+        }
+        today = newToday;
+        if (boardChanged || Version != seenVersion || !ReferenceEquals(Filter, seenFilter) || Now != seenNow)
+        {
+            seenBoardId = Board.Id;
+            seenVersion = Version;
+            seenFilter = Filter;
+            seenNow = Now;
+            Recompute();
+        }
+    }
+
+    private void Recompute()
+    {
+        var visible = Store.VisibleCardsOf(Board.Id);
+        matching = Filter.IsActive ? visible.Where(c => Filter.Matches(c, Board, Now)).ToList() : visible.ToList();
+        cardCount = matching.Count;
+        noDue = matching.Where(c => c.DueDate is null).ToList();
+        Layout();
+    }
+
+    /// <summary>Recomputes the grid for the current period (no store reads).</summary>
+    private void Layout()
+    {
+        days = CalendarMath.Days(anchor, mode);
+        byDay = CalendarMath.ByDueDate(matching, days[0], days[^1]);
+        // Count only the days of the period itself (in month mode, not the padding days of other months).
+        periodCount = byDay.Where(kv => mode == CalendarMode.Week || kv.Key.Month == anchor.Month).Sum(kv => kv.Value.Count);
+        dueOutsidePeriod = cardCount - noDue.Count - periodCount;
+    }
+
+    private string PeriodCountText
+    {
+        get
+        {
+            var period = mode == CalendarMode.Month ? "this month" : "this week";
+            return periodCount == 1 ? $"1 card due {period}" : $"{periodCount} cards due {period}";
+        }
+    }
+
+    private void Shift(int delta)
+    {
+        anchor = CalendarMath.Shift(anchor, mode, delta);
+        expandedDays.Clear();
+        Layout();
+    }
+
+    private void GoToday()
+    {
+        anchor = today;
+        expandedDays.Clear();
+        Layout();
+    }
+
+    private void SetMode(CalendarMode value)
+    {
+        if (mode == value) return;
+        // Keep the visible period related: switching to week shows the week of today if it is in the shown month.
+        if (value == CalendarMode.Week && mode == CalendarMode.Month)
+        {
+            anchor = today.Year == anchor.Year && today.Month == anchor.Month ? today : new DateOnly(anchor.Year, anchor.Month, 1);
+        }
+        mode = value;
+        expandedDays.Clear();
+        Layout();
+    }
+
+    private void Expand(DateOnly day) => expandedDays.Add(day);
+
+    private void Collapse(DateOnly day) => expandedDays.Remove(day);
+
+    private void ToggleNoDue() => showNoDue = !showNoDue;
+
+    private void OpenCard(TaskCard card)
+    {
+        Ui.SelectedListId = card.ListId;
+        Ui.OpenCard(card.Id);
+        Nav.NavigateTo($"projects/b/{Board.Id}?card={card.Id}", replace: true);
+    }
+
+    private RenderFragment Chip(TaskCard card) => __builder =>
+    {
+        var state = DueDates.State(card, Now, Board.Settings.DueSoonDays);
+        var label = card.LabelIds.Select(id => Board.FindLabel(id)).OfType<Label>().FirstOrDefault();
+        var color = label is null ? null : $"--pm-chip: var(--pm-c-{Palette.OrDefault(label.Color)})";
+        <button type="button" class="pm-cal-chip pm-cal-due-@state @(card.IsComplete ? "pm-cal-done" : null) @(label is null ? "pm-cal-nolabel" : null)"
+                style="@color" title="@ChipTitle(card, state, label)" aria-label="@ChipAria(card, state, label)" @onclick="() => OpenCard(card)">
+            @if (card.IsComplete)
+            {
+                <span class="pm-cal-chip-check" aria-hidden="true">✓</span>
+            }
+            @if (card.DueTime is { } time)
+            {
+                <span class="pm-cal-chip-time">@time.ToString("h:mm tt", CultureInfo.InvariantCulture)</span>
+            }
+            <span class="pm-cal-chip-title">@card.Title</span>
+        </button>
+    };
+
+    private string ChipTitle(TaskCard card, DueState state, Label? label)
+    {
+        var parts = new List<string> { $"#{card.Number} {card.Title}" };
+        if (label is not null) parts.Add(label.Name.Length > 0 ? label.Name : label.Color);
+        if (state != DueState.None) parts.Add(DueDates.Describe(state));
+        if (card.StartDate is { } start) parts.Add("Starts " + DueDates.Format(start, null, today));
+        return string.Join(" · ", parts);
+    }
+
+    private static string ChipAria(TaskCard card, DueState state, Label? label)
+    {
+        var parts = new List<string> { card.Title };
+        if (label is not null) parts.Add("label " + (label.Name.Length > 0 ? label.Name : label.Color));
+        if (card.DueTime is { } time) parts.Add("at " + time.ToString("h:mm tt", CultureInfo.InvariantCulture));
+        if (state != DueState.None) parts.Add(DueDates.Describe(state).ToLowerInvariant());
+        if (card.Priority != Priority.None) parts.Add($"{card.Priority} priority");
+        return string.Join(", ", parts);
+    }
+
+    private string DayNumberText(DateOnly day) =>
+        day.Day == 1 || (mode == CalendarMode.Week && day == days[0])
+            ? day.ToString("MMM d", CultureInfo.InvariantCulture)
+            : day.Day.ToString(CultureInfo.InvariantCulture);
+
+    private static string LongDate(DateOnly day) => day.ToString("dddd, MMMM d, yyyy", CultureInfo.InvariantCulture);
+
+    private string DayLabel(DateOnly day, int count)
+    {
+        var text = LongDate(day);
+        if (day == today) text += " (today)";
+        return count switch
+        {
+            0 => text + ", no cards due",
+            1 => text + ", 1 card due",
+            _ => $"{text}, {count} cards due",
+        };
+    }
+}

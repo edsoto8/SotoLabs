@@ -1,0 +1,171 @@
+@* One checklist inside the card dialog: progress, items (drag to reorder via .pm-grip), add/edit/convert. *@
+@inject CardService Cards
+@inject ProjectsApp App
+@inject ProjectsJs Js
+@{
+    var percent = Checklist.Percent;
+    var done = Checklist.Done;
+}
+<section class="pm-checklist" aria-label="Checklist @Checklist.Title">
+    <div class="pm-cd-section-head">
+        <Icon Name="checklist" />
+        <h3><InlineText Value="@Checklist.Title" OnSave="Rename" ButtonClass="pm-btn pm-btn-subtle pm-btn-sm" AriaLabel="Checklist title" Tooltip="Rename checklist" MaxLength="200" /></h3>
+        @if (done > 0)
+        {
+            <button class="pm-btn pm-btn-sm" @onclick="() => Cards.ToggleHideCompleted(Card, Checklist.Id)">@(Checklist.HideCompleted ? $"Show checked items ({done})" : "Hide checked items")</button>
+        }
+        <Popover ButtonClass="pm-btn pm-btn-sm pm-icon-btn" AlignRight="true" AriaLabel="Checklist actions" Tooltip="Checklist actions">
+            <Button><Icon Name="more" Size="14" /></Button>
+            <ChildContent Context="pop">
+                <button class="pm-menu-item" @onclick="async () => { await pop.Close(); Cards.DuplicateChecklist(Card, Checklist); }"><Icon Name="copy" /> Duplicate checklist</button>
+                <button class="pm-menu-item pm-danger" @onclick="async () => { await pop.Close(); Delete(); }"><Icon Name="trash" /> Delete checklist</button>
+            </ChildContent>
+        </Popover>
+    </div>
+    <div class="pm-checklist-progress">
+        <b>@percent%</b>
+        <div class="pm-progress @(percent == 100 ? "pm-done" : "")" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@percent" aria-label="@Checklist.Title progress"><span style="width: @percent%"></span></div>
+        <span>@done/@Checklist.Items.Count</span>
+    </div>
+    <div class="pm-check-items" data-checklist-id="@Checklist.Id">
+        @foreach (var item in Checklist.Items)
+        {
+            if (Checklist.HideCompleted && item.IsComplete) continue;
+            <div class="pm-check-item @(item.IsComplete ? "pm-done" : "")" data-item-id="@item.Id" @key="item.Id">
+                <span class="pm-grip" title="Drag to reorder" aria-hidden="true"><Icon Name="grip" Size="14" /></span>
+                <input type="checkbox" checked="@item.IsComplete" @onchange="() => Cards.ToggleItem(Card, Checklist.Id, item.Id)" aria-label="@item.Text" />
+                @if (editingId == item.Id)
+                {
+                    <div style="flex: 1">
+                        <textarea data-enter-commits data-escape-local class="pm-textarea" style="min-height: 48px" @bind="editText" @bind:event="oninput" @onkeydown="e => EditKey(e, item)" @onkeydown:stopPropagation id="@($"item-edit-{item.Id}")" aria-label="Item text"></textarea>
+                        <div class="pm-row" style="margin-top: 4px">
+                            <label class="pm-small">Due <input type="date" class="pm-input" style="width: auto; min-height: 28px" @bind="editDue" /></label>
+                            <button class="pm-btn pm-btn-primary pm-btn-sm" @onclick="() => SaveEdit(item)">Save</button>
+                            <button class="pm-btn pm-btn-sm" @onclick="() => editingId = null">Cancel</button>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <span class="pm-check-item-text" @onclick="() => BeginEdit(item)" tabindex="0" @onkeydown='e => { if (e.Key == "Enter") BeginEdit(item); }' role="button" aria-label="Edit item: @item.Text">
+                        @item.Text
+                        @if (item.DueDate is { } d) { <span class="pm-badge pm-small" style="margin-left: 6px"><Icon Name="clock" Size="12" /> @d.ToString("MMM d", CultureInfo.InvariantCulture)</span> }
+                    </span>
+                    <span class="pm-item-actions">
+                        <button class="pm-btn pm-btn-subtle pm-btn-sm pm-icon-btn" title="Move up" aria-label="Move item up" @onclick="() => MoveBy(item, -1)">↑</button>
+                        <button class="pm-btn pm-btn-subtle pm-btn-sm pm-icon-btn" title="Move down" aria-label="Move item down" @onclick="() => MoveBy(item, 1)">↓</button>
+                        <button class="pm-btn pm-btn-subtle pm-btn-sm pm-icon-btn" title="Convert to card" aria-label="Convert item to card" @onclick="() => Convert(item)"><Icon Name="board" Size="14" /></button>
+                        <button class="pm-btn pm-btn-subtle pm-btn-sm pm-icon-btn" title="Delete item" aria-label="Delete item" @onclick="() => Cards.DeleteItem(Card, Checklist.Id, item.Id)"><Icon Name="trash" Size="14" /></button>
+                    </span>
+                }
+            </div>
+        }
+    </div>
+    @if (adding)
+    {
+        <div style="margin: 6px 0 0 28px">
+            <textarea data-enter-commits data-escape-local id="@($"add-item-{Checklist.Id}")" class="pm-textarea" style="min-height: 48px" placeholder="Add an item" @bind="newText" @bind:event="oninput" @onkeydown="AddKey" @onkeydown:stopPropagation aria-label="New item"></textarea>
+            <div class="pm-row" style="margin-top: 4px">
+                <button class="pm-btn pm-btn-primary pm-btn-sm" @onclick="Add">Add</button>
+                <button class="pm-btn pm-btn-sm" @onclick="() => adding = false">Cancel</button>
+            </div>
+        </div>
+    }
+    else
+    {
+        <button class="pm-btn pm-btn-sm" style="margin: 6px 0 0 28px" @onclick="StartAdd">Add an item</button>
+    }
+</section>
+
+@code {
+    private string? editingId;
+    private string editText = "";
+    private DateOnly? editDue;
+    private bool adding;
+    private string newText = "";
+    private string? focusSelector;
+
+    [Parameter, EditorRequired] public TaskCard Card { get; set; } = null!;
+    [Parameter, EditorRequired] public Checklist Checklist { get; set; } = null!;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (focusSelector is not null)
+        {
+            var selector = focusSelector;
+            focusSelector = null;
+            await Js.Focus(selector);
+        }
+    }
+
+    private void Rename(string title) => Cards.RenameChecklist(Card, Checklist.Id, title);
+
+    private void Delete()
+    {
+        Cards.DeleteChecklist(Card, Checklist.Id);
+        App.ToastWithUndo("Checklist deleted.");
+    }
+
+    private void StartAdd()
+    {
+        adding = true;
+        focusSelector = $"#add-item-{Checklist.Id}";
+    }
+
+    private void Add()
+    {
+        foreach (var line in newText.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            Cards.AddItem(Card, Checklist.Id, line);
+        }
+        newText = "";
+        focusSelector = $"#add-item-{Checklist.Id}";
+    }
+
+    private async Task AddKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && !e.ShiftKey)
+        {
+            Add();
+        }
+        else if (e.Key == "Escape") adding = false;
+    }
+
+    private void BeginEdit(ChecklistItem item)
+    {
+        editingId = item.Id;
+        editText = item.Text;
+        editDue = item.DueDate;
+        focusSelector = $"#item-edit-{item.Id}";
+    }
+
+    private void SaveEdit(ChecklistItem item)
+    {
+        Cards.EditItem(Card, Checklist.Id, item.Id, editText.ReplaceLineEndings(" "), editDue);
+        editingId = null;
+    }
+
+    private async Task EditKey(KeyboardEventArgs e, ChecklistItem item)
+    {
+        if (e.Key == "Enter" && !e.ShiftKey)
+        {
+            SaveEdit(item);
+        }
+        else if (e.Key == "Escape") editingId = null;
+    }
+
+    private void MoveBy(ChecklistItem item, int delta)
+    {
+        var index = Checklist.Items.IndexOf(item);
+        var target = index + delta;
+        if (target < 0 || target >= Checklist.Items.Count) return;
+        // MoveItem takes the item's final index.
+        Cards.MoveItem(Card, item.Id, Checklist.Id, target);
+    }
+
+    private void Convert(ChecklistItem item)
+    {
+        var created = Cards.ConvertItemToCard(Card, Checklist.Id, item.Id);
+        App.ToastWithUndo($"Created card “{created.Title}”.");
+    }
+}

@@ -1,0 +1,271 @@
+@* Dashboard view: statistics computed from the board's real cards (respecting the filter) and its recent activity. *@
+@inherits ProjectsComponent
+
+<div class="pm-view pm-dash">
+    <div class="pm-view-bar">
+        <h2 class="pm-view-title">Dashboard</h2>
+        <span class="pm-small pm-view-note" role="status">
+            @if (Filter.IsActive)
+            {
+                <text>Card statistics reflect the current filter: @stats.Total of @allCount cards.</text>
+            }
+            else
+            {
+                <text>Based on all @allCount open (non-archived) cards on this board.</text>
+            }
+        </span>
+    </div>
+
+    <ul class="pm-dash-tiles" aria-label="Summary">
+        <li class="pm-dash-tile"><span class="pm-dash-tile-value">@stats.Total</span><span class="pm-dash-tile-label">@(Filter.IsActive ? "Matching cards" : "Total cards")</span></li>
+        <li class="pm-dash-tile pm-dash-tile-success"><span class="pm-dash-tile-value">@stats.Completed</span><span class="pm-dash-tile-label">Completed</span></li>
+        <li class="pm-dash-tile pm-dash-tile-danger"><span class="pm-dash-tile-value">@stats.Overdue</span><span class="pm-dash-tile-label">Overdue</span></li>
+        <li class="pm-dash-tile pm-dash-tile-warning"><span class="pm-dash-tile-value">@stats.DueSoon</span><span class="pm-dash-tile-label">@DueSoonText</span></li>
+        <li class="pm-dash-tile"><span class="pm-dash-tile-value">@stats.NoDueDate</span><span class="pm-dash-tile-label">No due date</span></li>
+        <li class="pm-dash-tile">
+            <span class="pm-dash-tile-value">@stats.CompletionPercent%</span>
+            <span class="pm-dash-tile-label">Complete</span>
+            <span class="pm-dash-progress" aria-hidden="true"><span style="@Width(stats.CompletionPercent, 100)"></span></span>
+        </li>
+    </ul>
+
+    <div class="pm-dash-grid">
+        @BarChart("Cards per list", "List", lists: true, stats.PerList, ListColor)
+        @BarChart("Cards per label", "Label", lists: false, stats.PerLabel, LabelColor)
+        @BarChart("Cards per priority", "Priority", lists: false, stats.PerPriority, PriorityColor)
+        @BarChart("Cards by due state", "Due state", lists: false, stats.PerDueState, DueStateColor)
+        @WeekChart("Completed per week", "Cards completed in each of the last 8 weeks (by completion date).", stats.CompletedPerWeek, "var(--pm-success)")
+        @WeekChart("Created per week", "Cards created in each of the last 8 weeks.", stats.CreatedPerWeek, "var(--pm-accent)")
+
+        <section class="pm-panel pm-dash-panel pm-dash-activity" aria-labelledby="pm-dash-activity-title">
+            <h3 id="pm-dash-activity-title">Recent activity</h3>
+            @if (recent.Count == 0)
+            {
+                <p class="pm-small pm-muted">No activity recorded on this board yet.</p>
+            }
+            else
+            {
+                <p class="pm-small pm-muted">The last @recent.Count changes on the board (not filtered).</p>
+                <ol class="pm-dash-activity-list">
+                    @foreach (var entry in recent)
+                    {
+                        var text = ActivityText.Describe(entry);
+                        var card = entry.CardId is { } cardId ? Store.FindCard(cardId) : null;
+                        <li @key="entry.Id">
+                            <time datetime="@entry.Timestamp.ToString("o", CultureInfo.InvariantCulture)">@When(entry.Timestamp)</time>
+                            @if (card is not null && !card.IsArchived && card.BoardId == Board.Id)
+                            {
+                                <button type="button" class="pm-dash-activity-link" @onclick="() => OpenCard(card)" title="Open card">@text</button>
+                            }
+                            else
+                            {
+                                <span>@text</span>
+                            }
+                        </li>
+                    }
+                </ol>
+            }
+        </section>
+    </div>
+</div>
+
+@code {
+    private const int ActivityCount = 15;
+
+    private DashboardStats stats = new();
+    private List<ActivityEntry> recent = [];
+    private int allCount;
+
+    private long seenVersion = long.MinValue;
+    private string? seenBoardId;
+    private CardFilter? seenFilter;
+    private DateTimeOffset seenNow;
+
+    [Parameter, EditorRequired] public Board Board { get; set; } = null!;
+    [Parameter, EditorRequired] public CardFilter Filter { get; set; } = null!;
+    [Parameter] public DateTimeOffset Now { get; set; }
+    /// <summary>Changes whenever store data or the filter changes, so the view recomputes.</summary>
+    [Parameter] public long Version { get; set; }
+
+    // The board page re-renders this view (with a new Version) on every store change.
+    protected override void OnStoreChanged() { }
+
+    protected override void OnUiChanged() { }
+
+    protected override void OnParametersSet()
+    {
+        if (seenBoardId != Board.Id || Version != seenVersion || !ReferenceEquals(Filter, seenFilter) || Now != seenNow)
+        {
+            seenBoardId = Board.Id;
+            seenVersion = Version;
+            seenFilter = Filter;
+            seenNow = Now;
+            Recompute();
+        }
+    }
+
+    private void Recompute()
+    {
+        var visible = Store.VisibleCardsOf(Board.Id);
+        allCount = visible.Count;
+        var cards = Filter.IsActive ? visible.Where(c => Filter.Matches(c, Board, Now)).ToList() : visible;
+        stats = DashboardStats.Compute(cards, Store.ActiveListsOf(Board.Id), Board, Now);
+        recent = Store.ActivityOf(Board.Id)
+            .Select((entry, index) => (entry, index))
+            .OrderByDescending(x => x.entry.Timestamp)
+            .ThenByDescending(x => x.index)
+            .Take(ActivityCount)
+            .Select(x => x.entry)
+            .ToList();
+    }
+
+    private string DueSoonText
+    {
+        get
+        {
+            var days = Board.Settings.DueSoonDays;
+            return days <= 0 ? "Due today" : days == 1 ? "Due within 1 day" : $"Due within {days} days";
+        }
+    }
+
+    private void OpenCard(TaskCard card)
+    {
+        Ui.SelectedListId = card.ListId;
+        Ui.OpenCard(card.Id);
+        Nav.NavigateTo($"projects/b/{Board.Id}?card={card.Id}", replace: true);
+    }
+
+    // ---------------------------------------------------------- charts
+
+    private static string Percent(double value, double max) =>
+        (max <= 0 ? 0 : Math.Clamp(100.0 * value / max, 0, 100)).ToString("0.##", CultureInfo.InvariantCulture) + "%";
+
+    private static string Width(double value, double max) => "width: " + Percent(value, max);
+
+    private static string ListColor(BarItem item) => item.OverLimit ? "var(--pm-danger)" : "var(--pm-accent)";
+
+    private static string LabelColor(BarItem item) => $"var(--pm-c-{Palette.OrDefault(item.Color, "gray")})";
+
+    private static string PriorityColor(BarItem item) => item.Key switch
+    {
+        nameof(Priority.Critical) => "var(--pm-c-red)",
+        nameof(Priority.High) => "var(--pm-c-orange)",
+        nameof(Priority.Medium) => "var(--pm-c-yellow)",
+        nameof(Priority.Low) => "var(--pm-c-sky)",
+        _ => "var(--pm-c-gray)",
+    };
+
+    private static string DueStateColor(BarItem item) => item.Key switch
+    {
+        nameof(DueState.Overdue) => "var(--pm-danger)",
+        nameof(DueState.DueToday) => "var(--pm-warning)",
+        nameof(DueState.DueSoon) => "var(--pm-c-orange)",
+        nameof(DueState.Upcoming) => "var(--pm-accent)",
+        nameof(DueState.Complete) => "var(--pm-success)",
+        _ => "var(--pm-c-gray)",
+    };
+
+    private static string CardsText(int count) => count == 1 ? "1 card" : $"{count} cards";
+
+    private RenderFragment BarChart(string title, string nameHeader, bool lists, IReadOnlyList<BarItem> items, Func<BarItem, string> color) => __builder =>
+    {
+        var max = Math.Max(1, items.Count == 0 ? 0 : items.Max(i => Math.Max(i.Value, i.Limit ?? 0)));
+        <section class="pm-panel pm-dash-panel">
+            <h3>@title</h3>
+            @if (items.Count == 0)
+            {
+                <p class="pm-small pm-muted">@(lists ? "This board has no lists." : "Nothing to show.")</p>
+            }
+            else
+            {
+                <div class="pm-dash-bars" aria-hidden="true">
+                    @foreach (var item in items)
+                    {
+                        <div class="pm-dash-bar-row @(item.OverLimit ? "pm-dash-over" : null)">
+                            <span class="pm-dash-bar-name" title="@item.Name">@item.Name</span>
+                            <span class="pm-dash-bar-track">
+                                <span class="pm-dash-bar-fill" style="@($"{Width(item.Value, max)}; --pm-bar: {color(item)}")"></span>
+                                @if (item.Limit is { } limit)
+                                {
+                                    <span class="pm-dash-wip" style="@($"left: {Percent(limit, max)}")" title="@($"Work-in-progress limit {limit}")"></span>
+                                }
+                            </span>
+                            <span class="pm-dash-bar-value">@item.Value@(item.Limit is { } l ? $" / {l}" : "")</span>
+                        </div>
+                    }
+                </div>
+                @if (lists && items.Any(i => i.Limit is not null))
+                {
+                    <p class="pm-small pm-muted pm-dash-legend" aria-hidden="true"><span class="pm-dash-wip-key"></span> Work-in-progress limit (counts shown as cards / limit)</p>
+                }
+                <table class="pm-sr-only">
+                    <caption>@title</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">@nameHeader</th>
+                            <th scope="col">Cards</th>
+                            @if (lists) { <th scope="col">Work-in-progress limit</th> }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in items)
+                        {
+                            <tr>
+                                <th scope="row">@item.Name</th>
+                                <td>@item.Value</td>
+                                @if (lists)
+                                {
+                                    <td>@(item.Limit is { } l ? (item.OverLimit ? $"{l} (over the limit)" : l.ToString(CultureInfo.InvariantCulture)) : "none")</td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </section>
+    };
+
+    private RenderFragment WeekChart(string title, string description, IReadOnlyList<WeekCount> weeks, string color) => __builder =>
+    {
+        var max = Math.Max(1, weeks.Count == 0 ? 0 : weeks.Max(w => w.Count));
+        var thisWeek = DueDates.StartOfWeek(DateOnly.FromDateTime(Now.DateTime));
+        var total = weeks.Sum(w => w.Count);
+        <section class="pm-panel pm-dash-panel">
+            <h3>@title</h3>
+            <p class="pm-small pm-muted">@description Total: @CardsText(total).</p>
+            <div class="pm-dash-cols" aria-hidden="true" style="@($"--pm-bar: {color}")">
+                @foreach (var week in weeks)
+                {
+                    <div class="pm-dash-col @(week.WeekStart == thisWeek ? "pm-dash-col-current" : null)" title="@($"Week of {WeekText(week.WeekStart)}: {CardsText(week.Count)}")">
+                        <span class="pm-dash-col-value">@week.Count</span>
+                        <span class="pm-dash-col-track"><span class="pm-dash-col-fill" style="@($"height: {Percent(week.Count, max)}")"></span></span>
+                        <span class="pm-dash-col-label">@WeekText(week.WeekStart)</span>
+                    </div>
+                }
+            </div>
+            <table class="pm-sr-only">
+                <caption>@title</caption>
+                <thead><tr><th scope="col">Week starting</th><th scope="col">Cards</th></tr></thead>
+                <tbody>
+                    @foreach (var week in weeks)
+                    {
+                        <tr><th scope="row">@WeekText(week.WeekStart)@(week.WeekStart == thisWeek ? " (this week)" : "")</th><td>@week.Count</td></tr>
+                    }
+                </tbody>
+            </table>
+        </section>
+    };
+
+    private string WeekText(DateOnly weekStart) => DueDates.Format(weekStart, null, DateOnly.FromDateTime(Now.DateTime));
+
+    private string When(DateTimeOffset moment)
+    {
+        var local = moment.ToOffset(Now.Offset);
+        var today = DateOnly.FromDateTime(Now.DateTime);
+        var date = DateOnly.FromDateTime(local.DateTime);
+        var time = local.ToString("h:mm tt", CultureInfo.InvariantCulture);
+        if (date == today) return "Today " + time;
+        if (date == today.AddDays(-1)) return "Yesterday " + time;
+        return DueDates.Format(date, null, today) + ", " + time;
+    }
+}

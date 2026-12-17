@@ -1,0 +1,80 @@
+@inherits ProjectsComponent
+
+<Modal Title="Create board" OnClose="OnClose" Class="pm-modal-wide" FocusSelector="#pm-board-name">
+    <ChildContent>
+        <form @onsubmit="Create" @onsubmit:preventDefault>
+            <div class="pm-row" style="align-items: flex-start; gap: 16px">
+                <div class="pm-field" style="flex: 2; min-width: 220px">
+                    <label for="pm-board-name">Board name</label>
+                    <input id="pm-board-name" class="pm-input" @bind="name" @bind:event="oninput" maxlength="200" required />
+                </div>
+                <div class="pm-field" style="flex: 1; min-width: 180px">
+                    <label for="pm-board-ws">Workspace</label>
+                    <select id="pm-board-ws" class="pm-select" @bind="workspaceId">
+                        @foreach (var w in Store.OrderedWorkspaces().Where(w => !w.IsArchived))
+                        {
+                            <option value="@w.Id">@w.Name</option>
+                        }
+                    </select>
+                </div>
+            </div>
+            <div class="pm-field">
+                <span class="pm-label-text">Template</span>
+                <div class="pm-card-grid" style="grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px" role="radiogroup" aria-label="Template">
+                    @foreach (var template in Templates.All())
+                    {
+                        var selected = template.Id == templateId;
+                        <button type="button" class="pm-panel" role="radio" aria-checked="@(selected ? "true" : "false")"
+                                style="text-align: left; cursor: pointer; padding: 10px 12px; @(selected ? "border-color: var(--pm-accent); box-shadow: inset 0 0 0 1px var(--pm-accent)" : "")"
+                                @onclick="() => Pick(template)">
+                            <span class="pm-row" style="flex-wrap: nowrap"><span class="pm-board-swatch pm-bg-@Palette.OrDefault(template.BackgroundColor)"></span><strong>@template.Name</strong></span>
+                            <span class="pm-small pm-muted" style="display: block; margin-top: 4px">@string.Join(" · ", template.Lists)</span>
+                            @if (!template.IsBuiltIn) { <span class="pm-small" style="display: block">Custom template@(template.Cards.Count > 0 ? $" · {template.Cards.Count} cards" : "")</span> }
+                        </button>
+                    }
+                </div>
+            </div>
+            <div class="pm-field">
+                <span class="pm-label-text">Background</span>
+                <ColorPicker @bind-Value="color" Label="Board background" />
+            </div>
+            <div class="pm-modal-foot">
+                <button type="button" class="pm-btn" @onclick="OnClose">Cancel</button>
+                <button type="submit" class="pm-btn pm-btn-primary" disabled="@(string.IsNullOrWhiteSpace(name) || workspaceId is null)">Create board</button>
+            </div>
+        </form>
+    </ChildContent>
+</Modal>
+
+@code {
+    private string name = "";
+    private string? workspaceId;
+    private string templateId = Defaults.BasicTemplateId;
+    private string? color = "blue";
+
+    [Parameter] public string? WorkspaceId { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        workspaceId = WorkspaceId ?? Store.OrderedWorkspaces().FirstOrDefault(w => !w.IsArchived)?.Id;
+    }
+
+    protected override void OnStoreChanged() { }
+
+    private void Pick(BoardTemplate template)
+    {
+        templateId = template.Id;
+        color = template.BackgroundColor;
+    }
+
+    private async Task Create()
+    {
+        if (string.IsNullOrWhiteSpace(name) || workspaceId is null) return;
+        Board? board = null;
+        if (!Try(() => board = Boards.Create(workspaceId, name, templateId, backgroundColor: color))) return;
+        await OnClose.InvokeAsync();
+        Nav.NavigateTo($"projects/b/{board!.Id}");
+    }
+}
