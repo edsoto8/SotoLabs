@@ -48,7 +48,9 @@ The Notepad browser tests need Node.js 20+ and Playwright: run `npm install --pr
 [docs/projects/DEPLOYMENT.md](docs/projects/DEPLOYMENT.md) for the Projects tests.
 
 CI (`.github/workflows/ci.yml`) runs all of these, plus the CSV Explorer typecheck, unit and browser
-tests, on every pull request into `main` and every push to `main`.
+tests, on every pull request into `main` and every push to `main`. The SotoExplorer browser tests run
+in Google Chrome there, because Playwright's Chromium crashes on GitHub's runners (see the comment in
+the workflow).
 
 ## Deploy to GitHub Pages
 

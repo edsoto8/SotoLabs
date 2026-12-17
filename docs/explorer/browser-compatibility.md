@@ -31,6 +31,7 @@ drag-and-drop of folders and keyboard lock works in Firefox and Safari using sna
 | Browser | How | Result |
 | --- | --- | --- |
 | Chromium (Playwright 1.63, headless, Linux) | Automated end-to-end suite and benchmarks, with `showDirectoryPicker` **mocked** by an OPFS-backed test double (`tests/e2e/explorer-fs-mock.js`) | See [development progress](development-progress.md) |
+| Google Chrome stable (headless, GitHub Actions `ubuntu-latest`) | The SotoExplorer end-to-end tests in CI (`E2E_CHANNEL=chrome`), same mocked picker. Playwright's Chromium crashes itself on GitHub's runners when an explorer page is reloaded (a browser bug; it does not happen elsewhere) | Used in CI |
 | Chromium with `showDirectoryPicker` removed | Automated: page loads, offers snapshots, compatibility screen reports the missing API | Pass |
 | Chrome/Edge with the real OS picker and real permission prompts | **Not tested automatically.** OS dialogs cannot be driven from Playwright. | Manual check recommended before release |
 | Firefox, Safari | **Not tested.** The matrix above for these browsers is based on their documented API support, not on test runs. | — |
