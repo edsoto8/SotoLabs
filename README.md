@@ -47,6 +47,9 @@ The Notepad browser tests need Node.js 20+ and Playwright: run `npm install --pr
 `npx --prefix tests/e2e playwright install chromium`. See
 [docs/projects/DEPLOYMENT.md](docs/projects/DEPLOYMENT.md) for the Projects tests.
 
+CI (`.github/workflows/ci.yml`) runs all of these, plus the CSV Explorer typecheck, unit and browser
+tests, on every pull request into `main` and every push to `main`.
+
 ## Deploy to GitHub Pages
 
 The workflow in `.github/workflows/deploy-pages.yml` publishes the app on every push to `main`
