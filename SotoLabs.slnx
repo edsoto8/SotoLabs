@@ -8,5 +8,9 @@
     <Project Path="tests/SotoLabs.Projects.Components.Tests/SotoLabs.Projects.Components.Tests.csproj" />
     <Project Path="tests/SotoLabs.Projects.Tests/SotoLabs.Projects.Tests.csproj" />
     <Project Path="tests/SotoLabs.Tests/SotoLabs.Tests.csproj" />
+    <Project Path="tests/SotoLabs.BlogBuilder.Tests/SotoLabs.BlogBuilder.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/SotoLabs.BlogBuilder/SotoLabs.BlogBuilder.csproj" />
   </Folder>
 </Solution>

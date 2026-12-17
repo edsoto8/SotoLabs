@@ -16,4 +16,60 @@
     <ProjectReference Include="..\SotoLabs.Projects\SotoLabs.Projects.csproj" />
   </ItemGroup>
 
+  <!--
+    Blog: every build and publish runs tools/SotoLabs.BlogBuilder, which validates content/blog/posts and
+    writes wwwroot/blog-data (index.json, posts/<slug>.json, assets/<slug>/…). See docs/blog/README.md.
+      -p:BlogIncludeDrafts=true   local draft preview (dotnet run); refused by dotnet publish
+      -p:BlogContentDir=<dir>     build from another posts folder
+  -->
+  <PropertyGroup>
+    <BlogContentDir Condition="'$(BlogContentDir)' == ''">$(MSBuildThisFileDirectory)..\..\content\blog\posts</BlogContentDir>
+    <BlogIncludeDrafts Condition="'$(BlogIncludeDrafts)' == ''">false</BlogIncludeDrafts>
+    <_BlogRepositoryRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\'))</_BlogRepositoryRoot>
+    <_BlogOutputDir>$(MSBuildThisFileDirectory)wwwroot\blog-data</_BlogOutputDir>
+    <_BlogBuilderProject>$(_BlogRepositoryRoot)tools\SotoLabs.BlogBuilder\SotoLabs.BlogBuilder.csproj</_BlogBuilderProject>
+    <!-- The generator gets its own obj/bin, so it never races the solution build of the same project. -->
+    <_BlogBuilderArtifacts>$(MSBuildProjectDirectory)/obj/blog-builder/</_BlogBuilderArtifacts>
+    <_BlogDotnet>$(DOTNET_HOST_PATH)</_BlogDotnet>
+    <_BlogDotnet Condition="'$(_BlogDotnet)' == ''">dotnet</_BlogDotnet>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Generated, and added by GenerateBlog once it has run, so files from an earlier build never leak in. -->
+    <Content Remove="wwwroot\blog-data\**" />
+    <!-- Edits to posts and the generator make the app rebuild (dotnet watch, incremental builds). -->
+    <UpToDateCheckInput Include="$(BlogContentDir)\**\*" />
+    <Watch Include="$(BlogContentDir)\**\*" />
+  </ItemGroup>
+
+  <Target Name="GenerateBlog" BeforeTargets="ResolveProjectStaticWebAssets" Condition="'$(NoBuild)' != 'true'">
+    <PropertyGroup>
+      <_BlogDraftsArgument Condition="'$(BlogIncludeDrafts)' == 'true'">--drafts</_BlogDraftsArgument>
+    </PropertyGroup>
+    <!-- Errors come back as "content/blog/posts/<post>/index.md(line,col): error BLOGnnn: ...", which fails the build. -->
+    <Exec WorkingDirectory="$(_BlogRepositoryRoot)"
+          Command="&quot;$(_BlogDotnet)&quot; run --project &quot;$(_BlogBuilderProject)&quot; -c Release --no-launch-profile -v q -p:BaseIntermediateOutputPath=&quot;$(_BlogBuilderArtifacts)obj/&quot; -p:BaseOutputPath=&quot;$(_BlogBuilderArtifacts)bin/&quot; -- build --content &quot;$(BlogContentDir)&quot; --out &quot;$(_BlogOutputDir)&quot; $(_BlogDraftsArgument)"
+          EnvironmentVariables="MSBUILDDISABLENODEREUSE=1;DOTNET_CLI_TELEMETRY_OPTOUT=1;DOTNET_NOLOGO=1"
+          StandardOutputImportance="high"
+          IgnoreExitCode="true"
+          ConsoleToMSBuild="true">
+      <Output TaskParameter="ExitCode" PropertyName="_BlogExitCode" />
+      <Output TaskParameter="ConsoleOutput" ItemName="_BlogConsoleOutput" />
+    </Exec>
+    <PropertyGroup>
+      <_BlogConsoleText>@(_BlogConsoleOutput)</_BlogConsoleText>
+    </PropertyGroup>
+    <!-- BLOG errors above already fail the build; this covers a failure without one (for example, the tool did not compile). -->
+    <Error Condition="'$(_BlogExitCode)' != '0' and !$(_BlogConsoleText.Contains(': error BLOG'))" Code="BLOG000" Text="The blog builder (tools/SotoLabs.BlogBuilder) failed with exit code $(_BlogExitCode); see the output above." />
+    <ItemGroup>
+      <Content Remove="wwwroot\blog-data\**" />
+      <Content Include="wwwroot\blog-data\**" Exclude="wwwroot\blog-data\.blogbuilder" />
+    </ItemGroup>
+  </Target>
+
+  <!-- Drafts must never reach GitHub Pages: a publish with drafts switched on stops here. -->
+  <Target Name="BlockBlogDraftsInPublish" BeforeTargets="PrepareForPublish" Condition="'$(BlogIncludeDrafts)' == 'true'">
+    <Error Code="BLOG100" Text="BlogIncludeDrafts=true is for local preview only (dotnet run). Publish without it so drafts stay out of the site." />
+  </Target>
+
 </Project>

@@ -1,0 +1,125 @@
+@page "/blog"
+@inject BlogService Blog
+
+<PageTitle>@PageTitleText</PageTitle>
+<HeadContent>
+    <meta name="description" content="SotoLabs blog: weekly notes on what I'm learning, building and exploring." />
+</HeadContent>
+
+<div class="blog">
+    <h1>Blog</h1>
+    <p class="lead">Weekly notes on what I'm learning, building and exploring: .NET, AI coding agents, side projects and more.</p>
+
+    @if (failed)
+    {
+        <div class="alert alert-warning" role="alert">
+            The posts could not be loaded.
+            <button type="button" class="btn btn-link p-0 align-baseline" @onclick="LoadAsync">Try again</button>
+        </div>
+    }
+    else if (index is null)
+    {
+        <p class="blog-status" role="status">Loading posts…</p>
+    }
+    else if (index.Posts.Count == 0)
+    {
+        <div class="blog-empty">
+            <p><strong>No posts yet.</strong> The first weekly note is on its way.</p>
+        </div>
+    }
+    else
+    {
+        <nav class="tag-filter" aria-label="Filter posts by tag">
+            <ul>
+                <li>
+                    <a href="@BlogPaths.Listing" class="filter-tag" aria-current="@(ActiveTag is null ? "page" : null)">
+                        All <span class="count">@index.Posts.Count</span>
+                    </a>
+                </li>
+                @foreach (var tag in index.Tags)
+                {
+                    var active = string.Equals(tag.Name, ActiveTag, StringComparison.OrdinalIgnoreCase);
+                    <li>
+                        <a href="@BlogPaths.Tag(tag.Name)" class="filter-tag" aria-current="@(active ? "page" : null)">
+                            @tag.Name <span class="count">@tag.Count</span>
+                        </a>
+                    </li>
+                }
+            </ul>
+        </nav>
+
+        @if (ActiveTag is not null)
+        {
+            <p class="filter-status" role="status">
+                @(posts.Count == 1 ? "1 post" : $"{posts.Count} posts") tagged <strong>@ActiveTag</strong>.
+                <a href="@BlogPaths.Listing">Show all posts</a>
+            </p>
+        }
+
+        @if (posts.Count == 0)
+        {
+            <div class="blog-empty">
+                <p>No posts are tagged “@ActiveTag”.</p>
+            </div>
+        }
+        else
+        {
+            <ol class="post-list">
+                @foreach (var post in posts)
+                {
+                    <li>
+                        <article class="post-card" aria-labelledby="post-@post.Slug">
+                            <h2 class="post-title" id="post-@post.Slug"><a href="@BlogPaths.Post(post.Slug)">@post.Title</a></h2>
+                            <PostMeta Post="post" />
+                            <p class="post-summary">@post.Summary</p>
+                            <TagList Tags="post.Tags" />
+                        </article>
+                    </li>
+                }
+            </ol>
+        }
+    }
+</div>
+
+@code {
+    /// <summary>?tag=Blazor filters the list; the URL can be shared and the Back button works.</summary>
+    [SupplyParameterFromQuery(Name = "tag")]
+    public string? Tag { get; set; }
+
+    private BlogIndex? index;
+    private bool failed;
+    private IReadOnlyList<BlogPostSummary> posts = [];
+
+    /// <summary>The selected tag, spelled as in the posts (?tag=blazor shows "Blazor"); null for all posts.</summary>
+    private string? ActiveTag { get; set; }
+
+    private string PageTitleText => ActiveTag is null ? "Blog - SotoLabs" : $"Posts tagged {ActiveTag} - Blog - SotoLabs";
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    protected override void OnParametersSet() => ApplyFilter();
+
+    private async Task LoadAsync()
+    {
+        failed = false;
+        try
+        {
+            index = await Blog.GetIndexAsync();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or System.Text.Json.JsonException or NotSupportedException)
+        {
+            failed = true;
+        }
+        ApplyFilter();
+    }
+
+    private void ApplyFilter()
+    {
+        if (index is null) return;
+        var tag = Tag?.Trim();
+        ActiveTag = string.IsNullOrEmpty(tag)
+            ? null
+            : index.Tags.FirstOrDefault(t => string.Equals(t.Name, tag, StringComparison.OrdinalIgnoreCase))?.Name ?? tag;
+        posts = BlogService.Filter(index, ActiveTag);
+    }
+}

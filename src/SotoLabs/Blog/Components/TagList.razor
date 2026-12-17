@@ -1,0 +1,14 @@
+@* A post's tags; each one links to the listing filtered by that tag. *@
+@if (Tags.Count > 0)
+{
+    <ul class="blog-tags" aria-label="Tags">
+        @foreach (var tag in Tags)
+        {
+            <li><a class="blog-tag" href="@BlogPaths.Tag(tag)">@tag</a></li>
+        }
+    </ul>
+}
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<string> Tags { get; set; } = [];
+}

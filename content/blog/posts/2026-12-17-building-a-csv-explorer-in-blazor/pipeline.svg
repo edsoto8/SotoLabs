@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="120" viewBox="0 0 640 120" font-family="Helvetica, Arial, sans-serif" font-size="15">
+  <title>Paste or open a file, parse in a worker, filter, render a virtualized grid</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0L10 5L0 10z" fill="#4f46e5"/>
+    </marker>
+  </defs>
+  <rect width="640" height="120" fill="#fff"/>
+  <g fill="#eef0fb" stroke="#4f46e5" stroke-width="1.5">
+    <rect x="10" y="35" width="130" height="50" rx="8"/>
+    <rect x="175" y="35" width="130" height="50" rx="8"/>
+    <rect x="340" y="35" width="130" height="50" rx="8"/>
+    <rect x="505" y="35" width="125" height="50" rx="8"/>
+  </g>
+  <g fill="#3b3a8f" text-anchor="middle">
+    <text x="75" y="65">Paste / open</text>
+    <text x="240" y="65">Parse (worker)</text>
+    <text x="405" y="65">Filter rows</text>
+    <text x="567" y="65">Virtual grid</text>
+  </g>
+  <g stroke="#4f46e5" stroke-width="2" marker-end="url(#arrow)">
+    <line x1="140" y1="60" x2="173" y2="60"/>
+    <line x1="305" y1="60" x2="338" y2="60"/>
+    <line x1="470" y1="60" x2="503" y2="60"/>
+  </g>
+</svg>

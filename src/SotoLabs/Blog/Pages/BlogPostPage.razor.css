@@ -1,0 +1,144 @@
+.blog {
+    max-width: 48rem;
+}
+
+.blog-back {
+    margin-bottom: 1rem;
+    font-size: 0.95rem;
+}
+
+.blog-back a,
+.post-footer a {
+    text-decoration: none;
+}
+
+.blog-back a:hover,
+.post-footer a:hover {
+    text-decoration: underline;
+}
+
+.blog-status {
+    color: #555;
+}
+
+.post-header {
+    margin-bottom: 1.5rem;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid #e3e5eb;
+}
+
+.post-header h1 {
+    margin-bottom: 0.4rem;
+    overflow-wrap: anywhere;
+}
+
+.post-footer {
+    margin-top: 2.5rem;
+    padding-top: 1rem;
+    border-top: 1px solid #e3e5eb;
+}
+
+/* Rendered Markdown. Long words and URLs wrap; code and tables scroll sideways on narrow screens. */
+.post-body {
+    font-size: 1.0625rem;
+    line-height: 1.7;
+    overflow-wrap: break-word;
+}
+
+.post-body ::deep h2,
+.post-body ::deep h3,
+.post-body ::deep h4 {
+    margin-top: 2rem;
+    margin-bottom: 0.75rem;
+    line-height: 1.3;
+    scroll-margin-top: 4.5rem; /* clear the sticky top bar when jumping to an #anchor */
+}
+
+.post-body ::deep h2 { font-size: 1.5rem; }
+.post-body ::deep h3 { font-size: 1.25rem; }
+.post-body ::deep h4 { font-size: 1.1rem; }
+
+.post-body ::deep p,
+.post-body ::deep ul,
+.post-body ::deep ol,
+.post-body ::deep blockquote,
+.post-body ::deep pre,
+.post-body ::deep table {
+    margin-bottom: 1.1rem;
+}
+
+.post-body ::deep li + li {
+    margin-top: 0.25rem;
+}
+
+.post-body ::deep li > input[type="checkbox"] {
+    margin-right: 0.4rem;
+}
+
+.post-body ::deep blockquote {
+    padding: 0.25rem 1rem;
+    border-left: 4px solid #c7c9f5;
+    background: #f6f7fd;
+    color: #3d3d55;
+}
+
+.post-body ::deep blockquote > :last-child {
+    margin-bottom: 0;
+}
+
+.post-body ::deep code {
+    font-size: 0.9em;
+    overflow-wrap: anywhere;
+}
+
+.post-body ::deep pre {
+    max-width: 100%;
+    overflow-x: auto;
+    padding: 0.9rem 1rem;
+    border: 1px solid #e3e5eb;
+    border-radius: 8px;
+    background: #f6f8fa;
+    font-size: 0.875rem;
+    line-height: 1.5;
+    tab-size: 4;
+}
+
+.post-body ::deep pre code {
+    color: #1f2328;
+    font-size: inherit;
+    overflow-wrap: normal;
+    white-space: pre;
+}
+
+.post-body ::deep pre:focus-visible {
+    outline: 2px solid #4f46e5;
+    outline-offset: 2px;
+}
+
+.post-body ::deep table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+    border-collapse: collapse;
+    font-size: 0.95rem;
+}
+
+.post-body ::deep th,
+.post-body ::deep td {
+    padding: 0.4rem 0.75rem;
+    border: 1px solid #d6d9e0;
+}
+
+.post-body ::deep th {
+    background: #f3f4f8;
+}
+
+.post-body ::deep img {
+    max-width: 100%;
+    height: auto;
+    border-radius: 6px;
+}
+
+.post-body ::deep hr {
+    margin: 2rem 0;
+}
