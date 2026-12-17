@@ -115,6 +115,21 @@ public class ToolingTests
     }
 
     [Fact]
+    public void Sync_writes_only_the_generated_files()
+    {
+        // The whole output folder is published, so it must never hold anything else (no marker files).
+        using var content = new TestContent();
+        var output = Path.Combine(content.Root, "out");
+        Directory.CreateDirectory(output);
+        File.WriteAllText(Path.Combine(output, ".blogbuilder"), "left by an earlier version");
+
+        OutputSync.Sync(output, new Dictionary<string, byte[]> { ["index.json"] = "{}"u8.ToArray(), ["posts/a.json"] = "{}"u8.ToArray() });
+
+        var files = Directory.EnumerateFiles(output, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(output, f).Replace('\\', '/')).Order();
+        Assert.Equal(["index.json", "posts/a.json"], files);
+    }
+
+    [Fact]
     public void Cli_build_reports_errors_in_canonical_format_and_exits_nonzero()
     {
         using var content = new TestContent();

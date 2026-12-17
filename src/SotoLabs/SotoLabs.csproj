@@ -63,7 +63,7 @@
     <Error Condition="'$(_BlogExitCode)' != '0' and !$(_BlogConsoleText.Contains(': error BLOG'))" Code="BLOG000" Text="The blog builder (tools/SotoLabs.BlogBuilder) failed with exit code $(_BlogExitCode); see the output above." />
     <ItemGroup>
       <Content Remove="wwwroot\blog-data\**" />
-      <Content Include="wwwroot\blog-data\**" Exclude="wwwroot\blog-data\.blogbuilder" />
+      <Content Include="wwwroot\blog-data\**" />
     </ItemGroup>
   </Target>
 
