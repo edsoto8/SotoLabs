@@ -1,0 +1,114 @@
+@page "/blog/{Slug}"
+@inject BlogService Blog
+@inject NavigationManager Navigation
+
+<PageTitle>@PageTitleText</PageTitle>
+@if (document is not null)
+{
+    <HeadContent>
+        <meta name="description" content="@document.Post.Summary" />
+    </HeadContent>
+}
+
+<div class="blog">
+    <nav class="blog-back" aria-label="Blog">
+        <a href="@BlogPaths.Listing"><span aria-hidden="true">←</span> All posts</a>
+    </nav>
+
+    @switch (state)
+    {
+        case LoadState.Loading:
+            <p class="blog-status" role="status">Loading post…</p>
+            break;
+
+        case LoadState.NotFound:
+            <h1>Post not found</h1>
+            <p>There is no post at this address. The link may be mistyped, or the post is not published yet.</p>
+            <p><a href="@BlogPaths.Listing">Browse all posts</a></p>
+            break;
+
+        case LoadState.Failed:
+            <h1>This post could not be loaded</h1>
+            <p>
+                Check your connection and
+                <button type="button" class="btn btn-link p-0 align-baseline" @onclick="() => LoadAsync(loadedSlug ?? Slug)">try again</button>.
+            </p>
+            break;
+
+        case LoadState.Loaded when document is not null:
+            <article class="blog-post">
+                <header class="post-header">
+                    <h1 @ref="heading" tabindex="-1">@document.Post.Title</h1>
+                    <PostMeta Post="document.Post" />
+                    <TagList Tags="document.Post.Tags" />
+                </header>
+
+                @* Rendered from Markdown at build time with raw HTML disabled and URLs checked (tools/SotoLabs.BlogBuilder/BlogMarkdown.cs). *@
+                <div class="post-body">@((MarkupString)document.Html)</div>
+
+                <footer class="post-footer">
+                    <a href="@BlogPaths.Listing"><span aria-hidden="true">←</span> Back to all posts</a>
+                </footer>
+            </article>
+            break;
+    }
+</div>
+
+@code {
+    private enum LoadState { Loading, Loaded, NotFound, Failed }
+
+    [Parameter] public string Slug { get; set; } = "";
+
+    private LoadState state = LoadState.Loading;
+    private BlogPostDocument? document;
+    private string? loadedSlug;
+    private ElementReference heading;
+    private bool focusHeading;
+
+    private string PageTitleText => state switch
+    {
+        LoadState.Loaded when document is not null => $"{document.Post.Title} - SotoLabs Blog",
+        LoadState.NotFound => "Post not found - SotoLabs Blog",
+        _ => "Blog - SotoLabs",
+    };
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // Slugs are lowercase; /blog/My-Post still finds my-post.
+        var slug = Slug.Trim().ToLowerInvariant();
+        if (slug == loadedSlug) return;
+        await LoadAsync(slug);
+    }
+
+    private async Task LoadAsync(string slug)
+    {
+        loadedSlug = slug;
+        state = LoadState.Loading;
+        document = null;
+        try
+        {
+            var result = await Blog.GetPostAsync(slug);
+            if (slug != loadedSlug) return; // a newer navigation won
+            document = result;
+            state = result is null ? LoadState.NotFound : LoadState.Loaded;
+            focusHeading = result is not null;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or System.Text.Json.JsonException or NotSupportedException)
+        {
+            if (slug == loadedSlug) state = LoadState.Failed;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // The post arrives after navigation, so move focus to its title (as FocusOnNavigate does for other pages).
+        if (focusHeading && state == LoadState.Loaded)
+        {
+            focusHeading = false;
+            await heading.FocusAsync(preventScroll: true);
+            // A shared link to a section (blog/slug#heading) arrives before the post does; once it has
+            // rendered, navigating to the same URL lets Blazor scroll to the section.
+            if (new Uri(Navigation.Uri).Fragment.Length > 1) Navigation.NavigateTo(Navigation.Uri, replace: true);
+        }
+    }
+}

@@ -1,0 +1,24 @@
+@using System.Globalization
+@* Date line under a post title: "December 17, 2026 · Updated … · 3 min read", plus a badge in draft previews. *@
+<p class="post-meta">
+    <time datetime="@Iso(Post.Date)">@Long(Post.Date)</time>
+    @if (Post.Updated is { } updated && updated != Post.Date)
+    {
+        <span class="sep" aria-hidden="true">·</span>
+        <span>Updated <time datetime="@Iso(updated)">@Long(updated)</time></span>
+    }
+    <span class="sep" aria-hidden="true">·</span>
+    <span>@Post.ReadingMinutes min read</span>
+    @if (Post.Draft)
+    {
+        <span class="draft-badge" title="Only visible in a local draft preview build">Draft</span>
+    }
+</p>
+
+@code {
+    [Parameter, EditorRequired] public BlogPostSummary Post { get; set; } = default!;
+
+    private static string Iso(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    private static string Long(DateOnly date) => date.ToString("MMMM d, yyyy", CultureInfo.InvariantCulture);
+}

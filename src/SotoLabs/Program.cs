@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
 using SotoLabs;
+using SotoLabs.Blog.Services;
 using SotoLabs.Explorer.Services;
 using SotoLabs.Notepad.Services;
 using SotoLabs.Projects.Services;
@@ -11,6 +12,9 @@ builder.RootComponents.Add<HeadOutlet>("head::after");
 
 builder.Services.AddScoped(sp => new HttpClient { BaseAddress = new Uri(builder.HostEnvironment.BaseAddress) });
 builder.Services.AddProjectsApp();
+
+// Blog: reads the post index and posts generated at build time into wwwroot/blog-data.
+builder.Services.AddScoped<BlogService>();
 
 // Notepad: stateless text services are singletons; state and browser interop are per app instance.
 builder.Services.AddSingleton<EncodingService>();

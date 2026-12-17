@@ -1,0 +1,111 @@
+.blog {
+    max-width: 48rem;
+}
+
+.lead {
+    margin-bottom: 1.5rem;
+}
+
+.blog-status {
+    color: #555;
+}
+
+.blog-empty {
+    padding: 1.25rem 1.25rem 0.25rem;
+    border: 1px dashed #c9ccd6;
+    border-radius: 10px;
+    background: #fafbfd;
+}
+
+/* Tag filter: a wrapping row of pills; the selected one is filled. */
+.tag-filter ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin: 0 0 1rem;
+    padding: 0;
+    list-style: none;
+}
+
+.filter-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    min-height: 2rem;
+    padding: 0.2rem 0.75rem;
+    border: 1px solid #d6d9e0;
+    border-radius: 999px;
+    background: #fff;
+    color: #3b3a8f;
+    font-size: 0.875rem;
+    text-decoration: none;
+}
+
+.filter-tag:hover {
+    border-color: #4f46e5;
+}
+
+.filter-tag:focus-visible {
+    outline: 2px solid #4f46e5;
+    outline-offset: 2px;
+}
+
+.filter-tag[aria-current="page"] {
+    background: #4f46e5;
+    border-color: #4f46e5;
+    color: #fff;
+}
+
+.filter-tag .count {
+    font-size: 0.75rem;
+    opacity: 0.75;
+}
+
+.filter-status {
+    color: #555;
+}
+
+/* Posts: compact cards, so a short weekly note reads well in the list. */
+.post-list {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.post-card {
+    padding: 1rem 1.1rem;
+    border: 1px solid #d6d9e0;
+    border-radius: 10px;
+    background: #fff;
+    transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.post-card:hover,
+.post-card:focus-within {
+    border-color: #4f46e5;
+    box-shadow: 0 4px 14px rgba(16, 24, 40, 0.08);
+}
+
+.post-title {
+    margin: 0 0 0.25rem;
+    font-size: 1.3rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.post-title a {
+    color: inherit;
+    text-decoration: none;
+}
+
+.post-title a:hover {
+    text-decoration: underline;
+}
+
+.post-summary {
+    margin: 0 0 0.6rem;
+    color: #333;
+}

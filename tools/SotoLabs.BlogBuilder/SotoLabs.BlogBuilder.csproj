@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Build-time blog generator. Reads content/blog/posts/*/index.md, validates the front matter,
+    renders the Markdown (safely) and writes the JSON + assets the Blazor app serves from wwwroot/blog-data.
+    SotoLabs.csproj runs it on every build; it is also the `new` / `check` command line. See docs/blog/README.md.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <RootNamespace>SotoLabs.BlogBuilder</RootNamespace>
+    <!-- SotoLabs.csproj builds this tool with its own obj/bin folders; never compile the normal ones' generated files. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);obj/**;bin/**</DefaultItemExcludes>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Markdig" Version="1.6.0" />
+    <PackageReference Include="YamlDotNet" Version="18.1.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The JSON contract is shared with the app, so the files the tool writes are exactly what the app reads. -->
+    <Compile Include="..\..\src\SotoLabs\Blog\Models\BlogContracts.cs" Link="Shared\BlogContracts.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="SotoLabs.BlogBuilder.Tests" />
+  </ItemGroup>
+
+</Project>
