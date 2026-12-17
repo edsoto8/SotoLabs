@@ -239,7 +239,7 @@ public partial class ExplorerPage
             if (sidebar.Cursor is { } node)
             {
                 await OpenSidebarNodeAsync(node, false);
-                if (node.Kind is not (SidebarNodeKind.Section or SidebarNodeKind.Category)) pendingFocus = "list";
+                if (node.Kind is not (SidebarNodeKind.Section or SidebarNodeKind.Category)) { pendingFocus = "list"; focusRequest++; }
             }
         }, ["enter", "space"], context: Ctx.Sidebar, palette: false);
         Add("sidebar.openNewTab", "Open in new tab", "Sidebar", async _ =>

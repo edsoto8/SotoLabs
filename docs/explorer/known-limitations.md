@@ -53,8 +53,6 @@
 
 ## Known defects
 
-- Rarely (once in about 16 automated runs), Enter in the search box during a content search left
-  focus outside the result list; click the list or press `F6` to recover. Not yet reproduced reliably.
 - Cancelling a search waits for the folder currently being read to finish its metadata reads, which
   can take seconds on slow storage.
 

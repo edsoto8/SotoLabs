@@ -107,6 +107,9 @@
     private string CurrentText => Location.IsEmpty || Location.IsSearch ? (Location.IsSearch && Location.RootId.Length > 0 ? EntryPath.Display(RootName, Location.Path) + "/" : "")
         : EntryPath.Display(RootName, Location.Path) + "/";
 
+    /// <summary>The path is being edited (the text field is shown).</summary>
+    public bool IsEditing => editing;
+
     public async Task BeginEditAsync()
     {
         editing = true;

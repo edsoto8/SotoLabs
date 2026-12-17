@@ -100,13 +100,18 @@ jobs:
       - name: Browser tests
         run: scripts/e2e.sh
         env:
+          # Google Chrome (preinstalled on the runner) is the browser SotoExplorer targets.
+          # Playwright's headless shell crashes on GitHub's runners (SIGTRAP in a browser
+          # thread-pool thread) when the explorer page is reloaded; it does not elsewhere.
+          E2E_CHANNEL: chrome
           DEBUG: pw:browser   # temporary: report how the browser process exits
 
       - name: Diagnostics on failure
         if: failure()
         run: |
+          google-chrome --version || true
           free -m
-          sudo dmesg | tail -40 || true
+          sudo dmesg | tail -20 || true
 
   projects-e2e:
     name: Projects browser tests

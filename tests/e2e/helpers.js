@@ -10,7 +10,8 @@ let shared;
 async function setup() {
     if (shared) return shared;
     const { server, url } = await startServer(ROOT, "/SotoLabs/");
-    const browser = await chromium.launch();
+    // E2E_CHANNEL=chrome runs the tests in installed Google Chrome instead of Playwright's Chromium.
+    const browser = await chromium.launch(process.env.E2E_CHANNEL ? { channel: process.env.E2E_CHANNEL } : {});
     browser.on("disconnected", () => { if (shared?.browser === browser) console.error("[e2e] browser disconnected unexpectedly"); });
     shared = { server, url, browser };
     return shared;

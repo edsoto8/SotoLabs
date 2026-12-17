@@ -42,8 +42,11 @@ public partial class ExplorerPage
         if (content && SearchScopeValue == SearchScope.CurrentFolder) searchScopeOverride = SearchScope.Subtree;
         if (SearchScopeValue != SearchScope.AllLocations && Pane.Location.RootId.Length == 0) searchScopeOverride = SearchScope.AllLocations;
         if (SearchScopeValue == SearchScope.CurrentFolder) searchText = Pane.FilterText;
+        var request = ++focusRequest;
         StateHasChanged();
         await Task.Yield();
+        // Enter typed meanwhile may already have sent focus to the results; don't pull it back.
+        if (request != focusRequest) return;
         await Interop.FocusElementAsync(searchInput, select: true);
     }
 

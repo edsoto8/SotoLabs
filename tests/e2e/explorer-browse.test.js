@@ -345,3 +345,38 @@ test("mocked picker: letters typed right after Ctrl+Shift+F / Ctrl+K reach the f
     await x.assertClean(page, errors);
     await context.close();
 });
+
+test("mocked picker: Ctrl+L right after an address-bar navigation keeps the address bar open", async () => {
+    // Slows folder listing down (test-only) so the navigation is still finishing when Ctrl+L is pressed.
+    const { page, context, errors } = await demo({
+        init: () => {
+            const proto = window.FileSystemDirectoryHandle?.prototype;
+            if (!proto) return;
+            const entries = proto.entries;
+            proto.entries = async function* () {
+                if (window.__slowList) await new Promise(r => setTimeout(r, window.__slowList));
+                yield* entries.call(this);
+            };
+        },
+    });
+    const input = page.locator(".sx-address-input");
+
+    await page.evaluate(() => { window.__slowList = 800; });
+    await page.keyboard.press("Control+l");
+    await input.fill("notes");
+    await input.press("Enter");
+    // The breadcrumbs show the new folder before its listing (and the focus move to the list) finishes.
+    await x.waitCrumbs(page, ["demo", "notes"]);
+    await page.keyboard.press("Control+l");
+    await input.waitFor();
+    await page.waitForTimeout(1_200); // let the slow listing finish
+    assert.ok(await input.isVisible(), "the address bar stayed open after the navigation finished");
+    assert.ok(await page.evaluate(() => document.activeElement?.classList.contains("sx-address-input")), "focus stayed in it");
+    await page.evaluate(() => { window.__slowList = 0; });
+    await input.fill("../docs");
+    await input.press("Enter");
+    await x.waitCrumbs(page, ["demo", "docs"]);
+
+    await x.assertClean(page, errors);
+    await context.close();
+});

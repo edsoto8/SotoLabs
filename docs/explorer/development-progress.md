@@ -20,7 +20,7 @@ milestones, the decisions made along the way and what is still open.
 | Suite | Count | Result |
 | --- | ---: | --- |
 | xUnit + bUnit (`dotnet test SotoLabs.slnx`) — whole solution, including 1,991 tests of which the SotoExplorer ones are under `tests/SotoLabs.Tests/Explorer/` (Core, Components, Search, Preview) | 1,991 | All pass |
-| Playwright end-to-end (`scripts/e2e.sh`) — 20 SotoExplorer tests in `tests/e2e/explorer-*.test.js` plus 44 existing Notepad/site tests | 64 | All pass on two consecutive full runs after the final merge |
+| Playwright end-to-end (`scripts/e2e.sh`) — 22 SotoExplorer tests in `tests/e2e/explorer-*.test.js` plus 44 existing Notepad/site tests | 66 | All pass on two consecutive full runs after the final merge |
 | Keyboard workflows A–H (`tests/e2e/bench/explorer-workflows.js`) | 8 | All pass, 0 write attempts |
 
 ## Architectural decisions
@@ -69,13 +69,14 @@ milestones, the decisions made along the way and what is still open.
 - Letters typed immediately after `Ctrl+Shift+H`/`Ctrl+F`/`Ctrl+K`/`Ctrl+L` could land in
   type-to-find before focus reached the field (the first letter of a query was lost); they are now
   held and delivered to the field in order.
+- Enter pressed right after `Ctrl+Shift+H` could have its focus move to the results undone by the
+  search box's own (later) focus request; stale focus requests are now ignored.
+- `Ctrl+L` pressed right after an address-bar navigation could be closed again when that
+  navigation finished and moved focus to the list.
 - With "Restore tabs" off, the start view said "No locations" although saved locations existed.
 
 ## Open items
 
-- **Intermittent focus defect (unresolved):** once in about 16 full e2e runs, pressing Enter in the
-  search box during a slowed content search left focus outside the result list. It was not
-  reproduced in 14 further attempts; the test logs a diagnostic and continues.
 - **Search cancel latency:** cancelling takes effect after the folder currently being read finishes
   its metadata reads (about 3 s in a test with reads slowed to 1.5 s per file).
 
