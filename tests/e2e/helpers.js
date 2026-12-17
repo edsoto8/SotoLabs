@@ -111,6 +111,12 @@ async function dialogButton(page, text) {
     const button = page.locator(".np-dialog").getByRole("button", { name: text, exact: true });
     await button.waitFor();
     await button.click();
+    // Notepad ignores shortcuts while a dialog is open; the flag is cleared when the dialog is
+    // disposed and focus returns to the editor. Wait for that (or for a follow-up dialog) so a
+    // shortcut pressed next is not dropped on a slow machine.
+    await button.waitFor({ state: "detached" });
+    await page.waitForFunction(() => document.querySelector(".np-dialog") || document.activeElement?.matches("textarea.np-textarea"),
+        null, { timeout: 5_000 }).catch(() => { });
 }
 
 module.exports = { setup, teardown, openNotepad, editor, status, tabs, value, settle, menu, putFile, getFile, openFiles, writes, saveWith, dialogButton };

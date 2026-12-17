@@ -99,6 +99,14 @@ jobs:
       # Publishes Release with the GitHub Pages transforms, then runs tests/e2e/*.test.js.
       - name: Browser tests
         run: scripts/e2e.sh
+        env:
+          DEBUG: pw:browser   # temporary: report how the browser process exits
+
+      - name: Diagnostics on failure
+        if: failure()
+        run: |
+          free -m
+          sudo dmesg | tail -40 || true
 
   projects-e2e:
     name: Projects browser tests
