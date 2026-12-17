@@ -65,18 +65,9 @@ jobs:
         run: npm run test:e2e
 
   site-e2e:
-    name: Site, Notepad and SotoExplorer browser tests (${{ matrix.variant }})
+    name: Site, Notepad and SotoExplorer browser tests
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - variant: baseline
-          - variant: tmpfs
-            tmpdir: /dev/shm
-          - variant: full-chromium
-            channel: chromium
     steps:
       - uses: actions/checkout@v4
 
@@ -107,14 +98,12 @@ jobs:
 
       # Publishes Release with the GitHub Pages transforms, then runs tests/e2e/*.test.js.
       - name: Browser tests
-        run: scripts/e2e.sh tests/e2e/explorer-session.test.js
-        env:
-          TMPDIR: ${{ matrix.tmpdir || '/tmp' }}
-          E2E_CHANNEL: ${{ matrix.channel }}
+        run: scripts/e2e.sh
 
       - name: Diagnostics on failure
         if: failure()
         run: |
+          # A browser that crashes itself shows up here as "traps: ... trap int3".
           sudo dmesg | grep -i "trap" | tail -5 || true
 
   projects-e2e:
