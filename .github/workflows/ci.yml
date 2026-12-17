@@ -66,7 +66,9 @@ jobs:
 
   site-e2e:
     name: Site, Notepad and SotoExplorer browser tests
-    runs-on: ubuntu-latest
+    # Experiment: on ubuntu-latest (Ubuntu 26.04) Chromium crashes itself (SIGTRAP) while these
+    # tests reload or close pages; they pass on Ubuntu 24.04.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -99,18 +101,10 @@ jobs:
       # Publishes Release with the GitHub Pages transforms, then runs tests/e2e/*.test.js.
       - name: Browser tests
         run: scripts/e2e.sh
-        env:
-          # Experiment: on GitHub's runners Chromium connects to the system D-Bus, whose calls
-          # then fail, and the browser has crashed (SIGTRAP in a thread-pool thread) while
-          # pages unload. Where the tests pass there is no system bus; mimic that.
-          DBUS_SYSTEM_BUS_ADDRESS: unix:path=/nonexistent/system_bus_socket
-          DEBUG: pw:browser   # temporary: report how the browser process exits
 
       - name: Diagnostics on failure
         if: failure()
         run: |
-          google-chrome --version || true
-          free -m
           sudo dmesg | grep -i "trap" | tail -5 || true
 
   projects-e2e:
