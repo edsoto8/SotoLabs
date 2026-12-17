@@ -18,8 +18,16 @@
         else
         {
             <div class="sx-callout">
-                <p><strong>This browser can't open folders live.</strong> Chrome and Edge on desktop support the File System Access API that SotoExplorer uses.</p>
-                <p>You can load a snapshot instead: the folder's file list is read once and is not updated afterwards.</p>
+                @if (Capabilities.EmbeddedFrame)
+                {
+                    <p><strong>Live folder access isn't available in an embedded browser.</strong> This page is running inside another app's preview pane (such as VS Code's Simple Browser), and browsers don't let embedded pages open folder pickers.</p>
+                    <p>For live folders, open SotoExplorer in Chrome or Edge directly (in VS Code's Simple Browser, use the <em>Open in default browser</em> button). Or load a snapshot here: the folder's file list is read once and is not updated afterwards.</p>
+                }
+                else
+                {
+                    <p><strong>This browser can't open folders live.</strong> Chrome and Edge on desktop support the File System Access API that SotoExplorer uses.</p>
+                    <p>You can load a snapshot instead: the folder's file list is read once and is not updated afterwards.</p>
+                }
             </div>
             <button type="button" class="sx-btn sx-btn-primary sx-btn-large" data-focus-target @onclick="OnSnapshot" disabled="@(!Capabilities.DirectoryInput)">
                 <Icon Name="snapshot" Size="14" /> Choose a folder (snapshot)…

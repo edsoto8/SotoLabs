@@ -28,9 +28,22 @@ const BINARY_SNIFF = 8192;
 
 // ---- capabilities --------------------------------------------------------------------------
 
+// True when the page runs inside a frame whose top-level page has another origin, as in VS
+// Code's Simple Browser or other embedded previews. Chromium refuses file pickers there
+// ("Cross origin sub frames aren't allowed to show a file picker"), even though
+// showDirectoryPicker exists, so live folder access has to be reported as unavailable.
+export function inCrossOriginFrame() {
+    try {
+        return window.top !== window.self && window.top.location.origin !== window.location.origin;
+    } catch {
+        return true; // reading a cross-origin top's location throws
+    }
+}
+
 export function capabilities() {
     const input = document.createElement("input");
-    const dirPicker = typeof window.showDirectoryPicker === "function";
+    const embeddedFrame = inCrossOriginFrame();
+    const dirPicker = typeof window.showDirectoryPicker === "function" && !embeddedFrame;
     let clipboard = !!navigator.clipboard?.writeText;
     return {
         directoryPicker: dirPicker && window.isSecureContext,
@@ -48,6 +61,7 @@ export function capabilities() {
         highlightApi: typeof CSS !== "undefined" && !!CSS.highlights && typeof Highlight === "function",
         storageEstimate: !!navigator.storage?.estimate,
         persistentStorage: !!navigator.storage?.persist,
+        embeddedFrame,
         isMac: /Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent || ""),
         userAgent: navigator.userAgent,
     };
@@ -129,7 +143,7 @@ async function addHandleMount(handle) {
 
 /** Asks the user for a directory with read-only access. */
 export async function pickDirectory() {
-    if (typeof window.showDirectoryPicker !== "function") return { status: "unsupported" };
+    if (typeof window.showDirectoryPicker !== "function" || inCrossOriginFrame()) return { status: "unsupported" };
     let handle;
     try {
         handle = await window.showDirectoryPicker({ id: "sotoexplorer", mode: "read" });
@@ -284,7 +298,7 @@ export async function setLabel(id, label) {
 /** Replaces a mount's handle with a newly picked folder (repairing a moved or deleted location). */
 export async function relocate(id) {
     const root = roots.get(id);
-    if (!root || root.kind !== "handle" || typeof window.showDirectoryPicker !== "function") return { status: "unsupported" };
+    if (!root || root.kind !== "handle" || typeof window.showDirectoryPicker !== "function" || inCrossOriginFrame()) return { status: "unsupported" };
     let handle;
     try {
         handle = await window.showDirectoryPicker({ id: "sotoexplorer", mode: "read" });

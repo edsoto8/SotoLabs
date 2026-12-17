@@ -340,7 +340,14 @@
             break;
         case "snapshot-info":
             <SxDialog Title="Live folder access isn't available" Icon="info" Width="520px" OnClose="CloseDialogAsync">
-                <p>This browser doesn't let web pages open folders directly (the File System Access API). Chrome and Edge on desktop support it.</p>
+                @if (Fs.Capabilities.EmbeddedFrame)
+                {
+                    <p>SotoExplorer is running inside an embedded browser (such as VS Code's Simple Browser), and browsers don't let embedded pages open folder pickers. For live folders, open this page in Chrome or Edge directly.</p>
+                }
+                else
+                {
+                    <p>This browser doesn't let web pages open folders directly (the File System Access API). Chrome and Edge on desktop support it.</p>
+                }
                 <p>You can still load a <strong>snapshot</strong>: the browser reads the folder's file list once. A snapshot isn't updated when files change and is forgotten when the page reloads.</p>
                 <div class="sx-form-actions">
                     <button type="button" class="sx-btn" @onclick="CloseDialogAsync">Cancel</button>

@@ -95,7 +95,7 @@
                 <p>Detected in this browser:</p>
                 <table class="sx-table">
                     <tbody>
-                        @Row("Live folder access (File System Access API)", Capabilities.DirectoryPicker, "Chrome and Edge on desktop. Elsewhere, use folder snapshots.")
+                        @Row("Live folder access (File System Access API)", Capabilities.DirectoryPicker, Capabilities.EmbeddedFrame ? "Blocked because this page is embedded in another app (e.g. VS Code's Simple Browser). Open it in Chrome or Edge directly, or use folder snapshots." : "Chrome and Edge on desktop. Elsewhere, use folder snapshots.")
                         @Row("Remember folders across reloads", Capabilities.PersistentHandles, "Folder handles are stored in IndexedDB; the browser asks again for permission after a reload.")
                         @Row("Folder snapshot fallback", Capabilities.DirectoryInput, "A one-time copy of the folder's file list.")
                         @Row("Drag and drop folders", Capabilities.DragAndDropHandles, "")

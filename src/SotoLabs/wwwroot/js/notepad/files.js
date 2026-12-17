@@ -11,8 +11,18 @@ const picked = new Map();   // token -> { handle, file }
 const sources = new Map();  // document id -> { handle, file }
 let sequence = 0;
 
-const hasOpenPicker = () => typeof window.showOpenFilePicker === "function";
-const hasSavePicker = () => typeof window.showSaveFilePicker === "function";
+// Chromium refuses file pickers in a frame whose top-level page has another origin (VS Code's
+// Simple Browser, embedded previews), so there the <input> and download fallbacks are used.
+function inCrossOriginFrame() {
+    try {
+        return window.top !== window.self && window.top.location.origin !== window.location.origin;
+    } catch {
+        return true;
+    }
+}
+
+const hasOpenPicker = () => typeof window.showOpenFilePicker === "function" && !inCrossOriginFrame();
+const hasSavePicker = () => typeof window.showSaveFilePicker === "function" && !inCrossOriginFrame();
 
 export function capabilities() {
     return {

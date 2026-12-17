@@ -17,6 +17,22 @@ async function setup() {
     return shared;
 }
 
+/**
+ * Serves a page on another origin (another loopback port) that embeds `src` the way VS Code's
+ * Simple Browser does: a sandboxed iframe in a page of a different origin. A real loopback server
+ * is used because Chromium's local network access checks block a routed (fulfilled) page from
+ * framing the loopback app server.
+ */
+async function embeddingHost(src, { width = 1280, height = 780 } = {}) {
+    const http = require("http");
+    const html = `<!doctype html><body style="margin:0"><iframe sandbox="allow-scripts allow-forms allow-same-origin allow-downloads"
+        src="${src}" style="width:${width}px;height:${height}px;border:0"></iframe></body>`;
+    const server = http.createServer((req, res) => res.writeHead(200, { "content-type": "text/html" }).end(html));
+    await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+    server.unref(); // a failed test that skips close() must not keep the test process alive
+    return { url: `http://127.0.0.1:${server.address().port}/`, close: () => { server.closeAllConnections(); server.close(); } };
+}
+
 async function teardown() {
     if (!shared) return;
     const { browser, server } = shared;
@@ -120,4 +136,4 @@ async function dialogButton(page, text) {
         null, { timeout: 5_000 }).catch(() => { });
 }
 
-module.exports = { setup, teardown, openNotepad, editor, status, tabs, value, settle, menu, putFile, getFile, openFiles, writes, saveWith, dialogButton };
+module.exports = { setup, teardown, embeddingHost, openNotepad, editor, status, tabs, value, settle, menu, putFile, getFile, openFiles, writes, saveWith, dialogButton };

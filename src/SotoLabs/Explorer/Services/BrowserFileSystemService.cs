@@ -23,6 +23,8 @@ public sealed record BrowserCapabilities
     public bool StorageEstimate { get; init; }
     public bool PersistentStorage { get; init; }
     public bool IsMac { get; init; }
+    /// <summary>The page is inside a frame of another origin (e.g. VS Code's Simple Browser), where file pickers are blocked.</summary>
+    public bool EmbeddedFrame { get; init; }
     public string UserAgent { get; init; } = "";
 }
 

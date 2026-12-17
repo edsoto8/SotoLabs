@@ -20,7 +20,7 @@ milestones, the decisions made along the way and what is still open.
 | Suite | Count | Result |
 | --- | ---: | --- |
 | xUnit + bUnit (`dotnet test SotoLabs.slnx`) — whole solution, including 1,991 tests of which the SotoExplorer ones are under `tests/SotoLabs.Tests/Explorer/` (Core, Components, Search, Preview) | 1,991 | All pass |
-| Playwright end-to-end (`scripts/e2e.sh`) — 22 SotoExplorer tests in `tests/e2e/explorer-*.test.js` plus 44 existing Notepad/site tests | 66 | All pass on two consecutive full runs after the final merge |
+| Playwright end-to-end (`scripts/e2e.sh`) — 23 SotoExplorer tests in `tests/e2e/explorer-*.test.js` plus 45 Notepad/site tests | 68 | All pass |
 | Keyboard workflows A–H (`tests/e2e/bench/explorer-workflows.js`) | 8 | All pass, 0 write attempts |
 
 ## Architectural decisions

@@ -51,7 +51,7 @@ scripts/e2e.sh                                 # Release publish + Playwright br
 node tests/e2e/bench/explorer-workflows.js     # keyboard workflows A–H (after a publish)
 ```
 
-Last run (2026-12-17): 1,991/1,991 .NET tests, 66/66 browser tests (22 of them SotoExplorer)
+Last run (2026-12-17): 1,991/1,991 .NET tests, 68/68 browser tests (23 of them SotoExplorer)
 on two consecutive runs, and all 8 keyboard workflows.
 
 The browser tests replace `showDirectoryPicker` with a test double backed by the Origin Private

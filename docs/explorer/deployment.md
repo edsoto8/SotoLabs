@@ -48,7 +48,7 @@ Use the HTTPS URL (or `localhost` over HTTP), because folder access requires a s
 
 On 2026-12-16 the Release publish with the Pages transforms (base href `/SotoLabs/`, `404.html`,
 `.nojekyll`) was served from a static file server and exercised by the Playwright suite in Chromium:
-all 66 tests passed on two consecutive runs (22 SotoExplorer tests plus the existing pages' 44).
+all 68 tests passed (23 SotoExplorer tests plus the existing pages' 45).
 `/explorer` loaded directly and via the `404.html` deep-link fallback, and no console errors
 appeared other than the expected 404 for the deep-link fallback. Deployment to the live GitHub Pages
 site itself was not performed from this branch.
