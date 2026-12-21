@@ -1,4 +1,4 @@
-// SotoExplorer tabs, session restore, dual pane, view modes, settings persistence and permission
+// File Explorer tabs, session restore, dual pane, view modes, settings persistence and permission
 // revocation after a reload.
 //
 // NOTE: the native OS directory picker and real permission prompts are NOT exercised. The

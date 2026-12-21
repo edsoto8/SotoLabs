@@ -1,15 +1,15 @@
-# SotoExplorer — User guide
+# File Explorer — User guide
 
-SotoExplorer (`/explorer` in SotoLabs) is a keyboard-first file explorer for folders on your own
+File Explorer (`/explorer` in SotoLabs) is a keyboard-first file explorer for folders on your own
 computer. It runs entirely in your browser. It is **read-only**: it can browse, search, preview,
 download a copy and copy names or paths, but it cannot change, move, rename or delete anything.
 
-![SotoExplorer in the light theme](screenshots/overview-light.png)
+![File Explorer in the light theme](screenshots/overview-light.png)
 
 ## 1. Add a folder
 
 Press `Ctrl+O` (`⌘O`) or click **Add folder…** and choose a folder. The browser asks you to allow
-**view** access; SotoExplorer never asks for edit access. The folder appears under **Locations** in
+**view** access; File Explorer never asks for edit access. The folder appears under **Locations** in
 the sidebar. Add as many folders as you like.
 
 - **Drag and drop** a folder onto the window to add it (Chrome/Edge).

@@ -91,7 +91,7 @@ public partial class ExplorerPage
         Add("view.dual", "Toggle dual pane", "View", _ => ToggleDualPaneAsync(), ["mod+\\", "alt+shift+d"], keywords: "split two panes commander");
         Add("pane.switch", "Switch to other pane", "View", _ => SwitchPaneAsync(), ["tab", "shift+tab"], context: Ctx.List, when: () => Tab.DualPane);
         Add("view.fullscreen", "Toggle full screen", "View", async _ => await Interop.ToggleFullscreenAsync(root), ["f11", "alt+shift+f"],
-            description: "Full screen also lets SotoExplorer use Ctrl+T, Ctrl+W and Ctrl+Tab where the browser supports keyboard lock.");
+            description: "Full screen also lets File Explorer use Ctrl+T, Ctrl+W and Ctrl+Tab where the browser supports keyboard lock.");
         Add("view.hidden", "Toggle hidden files", "View", _ => ToggleHiddenAsync(), ["alt+h"], keywords: "dotfiles show hide");
         Add("view.theme", "Cycle theme (system, light, dark)", "View", _ => UpdateSettingAsync(s => s.Theme = s.Theme switch
         {
@@ -347,7 +347,7 @@ public partial class ExplorerPage
         });
         Add("data.privacy", "Privacy and stored data…", "Privacy", Sync(() => OpenSettings("privacy")), keywords: "clear delete storage");
         Add("help.compat", "Browser compatibility status", "Help", Sync(() => OpenHelp("compat")), keywords: "support features firefox safari");
-        Add("help.about", "About SotoExplorer (read-only)", "Help", Sync(() => OpenHelp("about")), keywords: "privacy safety read only");
+        Add("help.about", "About File Explorer (read-only)", "Help", Sync(() => OpenHelp("about")), keywords: "privacy safety read only");
     }
 
     /// <summary>Recomputes key bindings (settings, Vim mode and dual-pane state affect them) and sends them to keys.js.</summary>

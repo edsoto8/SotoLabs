@@ -1,4 +1,4 @@
-// IndexedDB storage for SotoExplorer ("sotolabs-explorer").
+// IndexedDB storage for File Explorer ("sotolabs-explorer").
 //
 //   mounts  – one record per mounted location: { id, name, label, kind, addedAt, handle }.
 //             Directory handles are stored by structured cloning (never JSON).
@@ -74,7 +74,7 @@ async function run(store, mode, action) {
 }
 
 function warn(e) {
-    console.warn("SotoExplorer storage:", e?.name ?? "Error", e?.message ?? "");
+    console.warn("File Explorer storage:", e?.name ?? "Error", e?.message ?? "");
 }
 
 // ---- mounts --------------------------------------------------------------------------------

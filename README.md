@@ -11,7 +11,7 @@ A simple [Blazor WebAssembly](https://learn.microsoft.com/aspnet/core/blazor/) a
   and saves files on your device (UTF-8, UTF-16 and ANSI; CRLF, LF and CR); and it has find and replace,
   undo, zoom, light and dark themes, and session recovery. Nothing is uploaded.
   See [docs/notepad](docs/notepad/README.md).
-- **SotoExplorer** (`/explorer`) – a keyboard-first, read-only file explorer for folders you choose
+- **File Explorer** (`/explorer`) – a keyboard-first, read-only file explorer for folders you choose
   (Chrome/Edge; folder snapshots elsewhere): tabs, dual pane, command palette, Quick Open, fuzzy and
   operator search with an optional metadata index, content search, safe previews, bookmarks.
   Nothing is uploaded and files are never modified. See [docs/explorer](docs/explorer/README.md).
@@ -38,8 +38,8 @@ development server.
 ## Tests
 
 ```bash
-dotnet test SotoLabs.slnx        # unit and component tests (xUnit + bUnit) for Notepad, SotoExplorer and Projects
-scripts/e2e.sh                   # publishes Release and runs the Notepad and SotoExplorer browser tests (Playwright, Chromium)
+dotnet test SotoLabs.slnx        # unit and component tests (xUnit + bUnit) for Notepad, File Explorer and Projects
+scripts/e2e.sh                   # publishes Release and runs the Notepad and File Explorer browser tests (Playwright, Chromium)
 cd tests/SotoLabs.Projects.E2E && npm ci && npm run publish-site && npm test   # Projects browser tests
 ```
 
@@ -48,7 +48,7 @@ The Notepad browser tests need Node.js 20+ and Playwright: run `npm install --pr
 [docs/projects/DEPLOYMENT.md](docs/projects/DEPLOYMENT.md) for the Projects tests.
 
 CI (`.github/workflows/ci.yml`) runs all of these, plus the CSV Explorer typecheck, unit and browser
-tests, on every pull request into `main` and every push to `main`. The SotoExplorer browser tests run
+tests, on every pull request into `main` and every push to `main`. The File Explorer browser tests run
 in Google Chrome there, because Playwright's Chromium crashes on GitHub's runners (see the comment in
 the workflow).
 

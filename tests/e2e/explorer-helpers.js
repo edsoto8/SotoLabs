@@ -1,4 +1,4 @@
-// Shared helpers for the SotoExplorer browser tests (explorer-*.test.js).
+// Shared helpers for the File Explorer browser tests (explorer-*.test.js).
 //
 // The native directory picker and the browser's permission prompts are NOT exercised: the
 // explorer-fs-mock.js init script replaces window.showDirectoryPicker with one that returns
@@ -183,7 +183,7 @@ async function writes(page) {
 
 /** Read-only guarantee and error check at the end of every workflow. */
 async function assertClean(page, errors) {
-    assert.deepEqual(await writes(page), [], "SotoExplorer made no write-capable file system call");
+    assert.deepEqual(await writes(page), [], "File Explorer made no write-capable file system call");
     assert.deepEqual(errors, [], "no page errors or console errors");
 }
 

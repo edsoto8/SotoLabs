@@ -1,6 +1,6 @@
 @* Help: searchable shortcut reference, search syntax, privacy and safety, browser compatibility. *@
 
-<SxDialog Title="SotoExplorer help" Icon="keyboard" Class="sx-help" Width="min(880px, 96vw)" OnClose="OnClose">
+<SxDialog Title="File Explorer help" Icon="keyboard" Class="sx-help" Width="min(880px, 96vw)" OnClose="OnClose">
     <div class="sx-help-tabs" role="tablist" aria-label="Help sections">
         @foreach (var (id, title) in Sections)
         {
@@ -47,7 +47,7 @@
                 <ul>
                     <li>Shortcuts are ignored while you type in a text field, except those that make sense there (command palette, Quick Open, search, F6).</li>
                     <li>Type letters in the file list or sidebar to jump to a matching name.</li>
-                    <li>Browsers keep @(IsMac ? "⌘T, ⌘W, ⌘N and ⌘Q" : "Ctrl+T, Ctrl+W, Ctrl+N and Ctrl+Tab") for themselves. Use the Alt alternatives shown above, or full screen (F11), where SotoExplorer can request them through keyboard lock.</li>
+                    <li>Browsers keep @(IsMac ? "⌘T, ⌘W, ⌘N and ⌘Q" : "Ctrl+T, Ctrl+W, Ctrl+N and Ctrl+Tab") for themselves. Use the Alt alternatives shown above, or full screen (F11), where File Explorer can request them through keyboard lock.</li>
                     <li>Every shortcut can be changed in Settings → Keyboard shortcuts.</li>
                 </ul>
                 break;
@@ -82,7 +82,7 @@
 
             case "privacy":
                 <ul>
-                    <li><strong>Read-only.</strong> SotoExplorer asks only for read access. It has no code to create, rename, move, edit, overwrite or delete your files or folders, and it never runs them.</li>
+                    <li><strong>Read-only.</strong> File Explorer asks only for read access. It has no code to create, rename, move, edit, overwrite or delete your files or folders, and it never runs them.</li>
                     <li><strong>Local.</strong> Everything happens in this browser tab. File names, folder lists, indexes and contents are never uploaded and no analytics or third-party scripts are loaded.</li>
                     <li><strong>Safe previews.</strong> HTML, SVG and scripts are shown as plain text. Images, PDFs and media use the browser's built-in viewers; media never autoplays.</li>
                     <li><strong>Stored in this browser:</strong> your locations (as browser folder handles), bookmarks, settings, open tabs, recent history and optional search indexes of names, sizes and dates. File contents are never stored.</li>
@@ -105,14 +105,14 @@
                         @Row("Image, audio and video preview", true, "Formats depend on the browser.")
                         @Row("Find-in-preview highlighting", Capabilities.HighlightApi, "")
                         @Row("Full screen", Capabilities.Fullscreen, "")
-                        @Row("Keyboard lock in full screen", Capabilities.KeyboardLock, "Lets Ctrl+T / Ctrl+W reach SotoExplorer in full screen.")
+                        @Row("Keyboard lock in full screen", Capabilities.KeyboardLock, "Lets Ctrl+T / Ctrl+W reach File Explorer in full screen.")
                         @Row("Secure context (HTTPS)", Capabilities.SecureContext, "Required for folder access.")
                     </tbody>
                 </table>
                 break;
 
             default:
-                <p><strong>SotoExplorer</strong> is a keyboard-first, read-only file explorer for the folders you choose. It runs entirely in the browser as part of SotoLabs, with no server, account or extension.</p>
+                <p><strong>File Explorer</strong> is a keyboard-first, read-only file explorer for the folders you choose. It runs entirely in the browser as part of SotoLabs, with no server, account or extension.</p>
                 <p>Version 1 is strictly read-only by design. The code is organized so that write operations could be added later behind explicit, separate permission — none exist today.</p>
                 break;
         }

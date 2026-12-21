@@ -1,4 +1,4 @@
-// SotoExplorer in a browser without the File System Access directory picker: the page still
+// File Explorer in a browser without the File System Access directory picker: the page still
 // loads, explains what is missing and offers the folder snapshot (<input webkitdirectory>) fallback.
 //
 // NOTE: window.showDirectoryPicker is deleted by an init script to simulate an unsupported browser

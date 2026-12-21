@@ -118,11 +118,11 @@
                 <div class="sx-loading" role="status">
                     @if (startupError is not null)
                     {
-                        <p>SotoExplorer could not start: @startupError</p>
+                        <p>File Explorer could not start: @startupError</p>
                     }
                     else
                     {
-                        <p>Loading SotoExplorer…</p>
+                        <p>Loading File Explorer…</p>
                     }
                 </div>
             }
@@ -219,7 +219,7 @@
         {
             <span class="sx-status-item" title="Vim keys are on">VIM</span>
         }
-        <span class="sx-status-item sx-status-ro" title="SotoExplorer only reads files. It never creates, changes, moves or deletes them.">
+        <span class="sx-status-item sx-status-ro" title="File Explorer only reads files. It never creates, changes, moves or deletes them.">
             <Icon Name="lock" Size="11" /> Read-only
         </span>
         <button type="button" class="sx-status-item sx-link" @onclick="@(() => OpenHelp("shortcuts"))">@(ShortcutFor("palette.commands")) commands · @(ShortcutFor("view.help")) help</button>
@@ -287,7 +287,7 @@
                         <label class="sx-check"><input type="checkbox" @bind="bookmarkDraft.Pinned" /> Pin to sidebar top with a shortcut (@(isMac ? "⌃1–9" : "Alt+1–9"))</label>
                         @if (bookmarkDraft.Type == BookmarkType.Folder)
                         {
-                            <label class="sx-check"><input type="checkbox" @bind="bookmarkStartup" /> Open this folder when SotoExplorer starts</label>
+                            <label class="sx-check"><input type="checkbox" @bind="bookmarkStartup" /> Open this folder when File Explorer starts</label>
                         }
                         <label>Color
                             <select @bind="bookmarkDraft.Color">
@@ -330,7 +330,7 @@
             <SxDialog Title="Rename location" Icon="drive" Width="420px" OnClose="CloseDialogAsync">
                 <form class="sx-form" @onsubmit="SaveRenameAsync" @onsubmit:preventDefault="true">
                     <label>Display name <input data-autofocus @bind="renameText" maxlength="80" /></label>
-                    <p class="sx-hint">Only the name shown in SotoExplorer changes. The folder “@renameMount.Name” on disk keeps its name.</p>
+                    <p class="sx-hint">Only the name shown in File Explorer changes. The folder “@renameMount.Name” on disk keeps its name.</p>
                     <div class="sx-form-actions">
                         <button type="button" class="sx-btn" @onclick="CloseDialogAsync">Cancel</button>
                         <button type="submit" class="sx-btn sx-btn-primary">Rename</button>
@@ -342,7 +342,7 @@
             <SxDialog Title="Live folder access isn't available" Icon="info" Width="520px" OnClose="CloseDialogAsync">
                 @if (Fs.Capabilities.EmbeddedFrame)
                 {
-                    <p>SotoExplorer is running inside an embedded browser (such as VS Code's Simple Browser), and browsers don't let embedded pages open folder pickers. For live folders, open this page in Chrome or Edge directly.</p>
+                    <p>File Explorer is running inside an embedded browser (such as VS Code's Simple Browser), and browsers don't let embedded pages open folder pickers. For live folders, open this page in Chrome or Edge directly.</p>
                 }
                 else
                 {
@@ -512,7 +512,7 @@
                         <p class="sx-hint">HTML, SVG and other markup are always shown as source text, never rendered. Audio and video never autoplay.</p>
                         break;
                     case "privacy":
-                        <p>Everything SotoExplorer reads stays in this browser. File names, folder lists and contents are never uploaded or sent to analytics.</p>
+                        <p>Everything File Explorer reads stays in this browser. File names, folder lists and contents are never uploaded or sent to analytics.</p>
                         <label class="sx-check"><input type="checkbox" @bind="S.HistoryEnabled" @bind:after="SaveSettingsAsync" /> Remember recent folders, files and searches</label>
                         <p class="sx-hint">
                             Stored in this browser: @Mounts.All.Count location(s), @Bookmarks.All.Count bookmark(s), @Index.IndexedRoots.Count search index(es), recent history and settings.
@@ -525,7 +525,7 @@
                             <button type="button" class="sx-btn" @onclick="@(() => Commands.ExecuteAsync("history.clear", CommandInvocation.Button))">Clear history</button>
                             <button type="button" class="sx-btn" @onclick="ClearIndexesAsync">Delete all search indexes</button>
                             <button type="button" class="sx-btn" @onclick="@(() => OpenConfirm(new ConfirmState("Remove all bookmarks?", "Only bookmarks are removed; files and folders are not affected.", "Remove bookmarks", _ => ClearBookmarksAsync())))">Remove all bookmarks</button>
-                            <button type="button" class="sx-btn sx-btn-danger" @onclick="ConfirmClearEverything">Clear all SotoExplorer data…</button>
+                            <button type="button" class="sx-btn sx-btn-danger" @onclick="ConfirmClearEverything">Clear all File Explorer data…</button>
                         </div>
                         <button type="button" class="sx-btn" @onclick="ResetSettingsAsync">Reset settings to defaults</button>
                         break;
@@ -564,7 +564,7 @@
                     {
                         @if (KeyboardShortcutService.IsReserved(captured, isMac))
                         {
-                            <p class="sx-warn-text">The browser or operating system usually keeps this shortcut for itself; it may not reach SotoExplorer.</p>
+                            <p class="sx-warn-text">The browser or operating system usually keeps this shortcut for itself; it may not reach File Explorer.</p>
                         }
                         @if (CapturedConflicts() is { Count: > 0 } clash)
                         {
@@ -655,7 +655,7 @@
 
     private RenderFragment LocationsBody() =>
         @<div class="sx-locations">
-            <p class="sx-hint">Locations are folders you gave SotoExplorer read-only access to. Indexes store only names, sizes and dates — never contents.</p>
+            <p class="sx-hint">Locations are folders you gave File Explorer read-only access to. Indexes store only names, sizes and dates — never contents.</p>
             <table class="sx-table">
                 <thead><tr><th>Location</th><th>Access</th><th>Search index</th><th>Actions</th></tr></thead>
                 <tbody>

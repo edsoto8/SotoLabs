@@ -1,4 +1,4 @@
-// SotoExplorer Quick Look and preview pane: text, CSV, images, and HTML/SVG shown as inert text.
+// File Explorer Quick Look and preview pane: text, CSV, images, and HTML/SVG shown as inert text.
 //
 // NOTE: the native OS directory picker and real permission prompts are NOT exercised; the
 // explorer-fs-mock.js init script serves generated fixture folders from the Origin Private File

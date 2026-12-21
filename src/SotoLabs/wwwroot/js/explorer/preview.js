@@ -1,4 +1,4 @@
-// Text preview rendering for SotoExplorer.
+// Text preview rendering for File Explorer.
 //
 // File contents are untrusted. They are only ever placed in the page with textContent and
 // createElement/createTextNode: never innerHTML, never as a document, never executed. HTML, XML

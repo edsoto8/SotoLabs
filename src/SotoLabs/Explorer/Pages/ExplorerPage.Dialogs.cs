@@ -493,8 +493,8 @@ public partial class ExplorerPage
 
     private void ConfirmClearEverything()
     {
-        OpenConfirm(new ConfirmState("Clear all SotoExplorer data?",
-            "This forgets every location, bookmark, search index, history entry, tab and setting stored by SotoExplorer in this browser. Your files and folders are not affected.",
+        OpenConfirm(new ConfirmState("Clear all File Explorer data?",
+            "This forgets every location, bookmark, search index, history entry, tab and setting stored by File Explorer in this browser. Your files and folders are not affected.",
             "Clear everything", async _ =>
             {
                 foreach (var pane in tabs.SelectMany(t => t.Panes))
@@ -517,7 +517,7 @@ public partial class ExplorerPage
                 closedTabs.Clear();
                 await GoAsync(Pane, PaneLocation.None, NavigationKind.Replace);
                 await RefreshBindingsAsync();
-                Toast("All SotoExplorer data cleared.");
+                Toast("All File Explorer data cleared.");
             }));
     }
 
@@ -561,7 +561,7 @@ public partial class ExplorerPage
         var options = new List<string> { "Also delete its search index and recent history" };
         if (bookmarkCount > 0) options.Add($"Also remove its {bookmarkCount} bookmark{(bookmarkCount == 1 ? "" : "s")}");
         OpenConfirm(new ConfirmState($"Remove “{m.DisplayName}”?",
-            "SotoExplorer will stop showing this location and forget its access. The folder and its files are not modified or deleted.",
+            "File Explorer will stop showing this location and forget its access. The folder and its files are not modified or deleted.",
             "Remove location", checks => RemoveLocationAsync(m, checks[0], checks.Length > 1 && checks[1]),
             [.. options], [true, false]));
     }
@@ -599,7 +599,7 @@ public partial class ExplorerPage
         QuickOpen.Reset();
         RefreshLocationsViews();
         SaveWorkspaceSoon();
-        Toast($"Removed “{m.DisplayName}” from SotoExplorer. The folder itself was not changed.");
+        Toast($"Removed “{m.DisplayName}” from File Explorer. The folder itself was not changed.");
     }
 
     private async Task RelocateAsync(MountedLocation m)

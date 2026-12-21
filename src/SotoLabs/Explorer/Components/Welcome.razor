@@ -2,7 +2,7 @@
 
 <div class="sx-welcome" role="region" aria-label="Welcome">
     <div class="sx-welcome-card">
-        <h1><Icon Name="folder-open" Size="28" Class="sx-k-folder" /> SotoExplorer</h1>
+        <h1><Icon Name="folder-open" Size="28" Class="sx-k-folder" /> File Explorer</h1>
         <p class="sx-lead">A keyboard-first file explorer that runs entirely in your browser. It can only <strong>read</strong> the folders you choose — it never creates, changes, moves or deletes files.</p>
 
         @if (Capabilities.DirectoryPicker)
@@ -21,11 +21,11 @@
                 @if (Capabilities.EmbeddedFrame)
                 {
                     <p><strong>Live folder access isn't available in an embedded browser.</strong> This page is running inside another app's preview pane (such as VS Code's Simple Browser), and browsers don't let embedded pages open folder pickers.</p>
-                    <p>For live folders, open SotoExplorer in Chrome or Edge directly (in VS Code's Simple Browser, use the <em>Open in default browser</em> button). Or load a snapshot here: the folder's file list is read once and is not updated afterwards.</p>
+                    <p>For live folders, open File Explorer in Chrome or Edge directly (in VS Code's Simple Browser, use the <em>Open in default browser</em> button). Or load a snapshot here: the folder's file list is read once and is not updated afterwards.</p>
                 }
                 else
                 {
-                    <p><strong>This browser can't open folders live.</strong> Chrome and Edge on desktop support the File System Access API that SotoExplorer uses.</p>
+                    <p><strong>This browser can't open folders live.</strong> Chrome and Edge on desktop support the File System Access API that File Explorer uses.</p>
                     <p>You can load a snapshot instead: the folder's file list is read once and is not updated afterwards.</p>
                 }
             </div>

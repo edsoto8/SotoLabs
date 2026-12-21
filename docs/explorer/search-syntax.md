@@ -1,4 +1,4 @@
-# SotoExplorer — Search syntax
+# File Explorer — Search syntax
 
 Search matches **names** of files and folders. Turn on **Contents** to also search inside text files.
 The same reference is in the app under **Help → Search syntax** (the ⓘ button next to the search box).

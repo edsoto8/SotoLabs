@@ -1,4 +1,4 @@
-// Read-only file system access for SotoExplorer.
+// Read-only file system access for File Explorer.
 //
 // Directory handles from showDirectoryPicker({ mode: "read" }) stay in this module; .NET only
 // ever sees a mount id and '/'-separated paths relative to that mount. Nothing in this file
@@ -136,7 +136,7 @@ async function addHandleMount(handle) {
         await db.putMount({ id: root.id, name: root.name, label: null, kind: "handle", addedAt: root.addedAt, handle });
     } catch (e) {
         persisted = false;
-        console.warn("SotoExplorer: could not store the folder handle:", e?.name ?? "Error");
+        console.warn("File Explorer: could not store the folder handle:", e?.name ?? "Error");
     }
     return { status: "ok", existing: false, persisted, mount: info(root, await permissionOf(handle)) };
 }

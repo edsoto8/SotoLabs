@@ -1,4 +1,4 @@
-// SotoExplorer search: name search with operators, content search with snippets, filtering,
+// File Explorer search: name search with operators, content search with snippets, filtering,
 // and cancelling a running search.
 //
 // NOTE: the native OS directory picker and real permission prompts are NOT exercised; the

@@ -42,7 +42,7 @@ public class HelpDialogTests : ExplorerComponentTestContext
     public void Renders_every_shortcut_of_the_real_command_set()
     {
         var cut = RenderHelp();
-        Assert.Equal("SotoExplorer help", cut.Find("h2").TextContent);
+        Assert.Equal("File Explorer help", cut.Find("h2").TextContent);
         Assert.True(cut.FindAll(".sx-keys-table tr").Count > 100);
         Assert.Equal(["Alt+P", "Shift+Space"], Keys(Row(cut, "Toggle preview pane")).Order());
         Assert.Equal(["Ctrl+K", "Ctrl+Shift+P"], Keys(Row(cut, "Show all commands")));
@@ -188,7 +188,7 @@ public class HelpDialogTests : ExplorerComponentTestContext
     public void Privacy_tab_states_read_only()
     {
         var cut = RenderHelp(section: "privacy");
-        Assert.Contains("SotoExplorer asks only for read access", cut.Find(".sx-help-body").TextContent);
+        Assert.Contains("File Explorer asks only for read access", cut.Find(".sx-help-body").TextContent);
         Assert.Contains("never runs them", cut.Find(".sx-help-body").TextContent);
     }
 

@@ -1,4 +1,4 @@
-# SotoExplorer — Known limitations
+# File Explorer — Known limitations
 
 ## By design (version 1 is read-only)
 
@@ -48,7 +48,7 @@
   are slow to create and use memory for the session.
 - **Text-direction control characters** in names are displayed as `�` (to prevent extension spoofing);
   the real name is used for copying and opening.
-- **Several browser tabs** of SotoExplorer share stored settings and bookmarks but do not sync live;
+- **Several browser tabs** of File Explorer share stored settings and bookmarks but do not sync live;
   the last tab to save wins.
 - **Touch and small screens** work but are not optimized; the app targets desktop keyboards and mice.
 - **Accessibility** follows ARIA listbox/tree/dialog patterns and full keyboard operation, but it has

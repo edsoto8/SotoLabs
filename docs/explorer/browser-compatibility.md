@@ -1,6 +1,6 @@
-# SotoExplorer — Browser compatibility
+# File Explorer — Browser compatibility
 
-SotoExplorer detects features at runtime and never simulates one that is missing. **Help → Browser
+File Explorer detects features at runtime and never simulates one that is missing. **Help → Browser
 support** (or the palette command "Browser compatibility status") shows what the current browser
 supports.
 
@@ -31,9 +31,9 @@ drag-and-drop of folders and keyboard lock works in Firefox and Safari using sna
 | Browser | How | Result |
 | --- | --- | --- |
 | Chromium (Playwright 1.63, headless, Linux) | Automated end-to-end suite and benchmarks, with `showDirectoryPicker` **mocked** by an OPFS-backed test double (`tests/e2e/explorer-fs-mock.js`) | See [development progress](development-progress.md) |
-| Google Chrome stable (headless, GitHub Actions `ubuntu-latest`) | The SotoExplorer end-to-end tests in CI (`E2E_CHANNEL=chrome`), same mocked picker. Playwright's Chromium crashes itself on GitHub's runners when an explorer page is reloaded (a browser bug; it does not happen elsewhere) | Used in CI |
+| Google Chrome stable (headless, GitHub Actions `ubuntu-latest`) | The File Explorer end-to-end tests in CI (`E2E_CHANNEL=chrome`), same mocked picker. Playwright's Chromium crashes itself on GitHub's runners when an explorer page is reloaded (a browser bug; it does not happen elsewhere) | Used in CI |
 | Chromium with `showDirectoryPicker` removed | Automated: page loads, offers snapshots, compatibility screen reports the missing API | Pass |
-| Chromium, page inside a sandboxed iframe of another origin (the way VS Code's Simple Browser embeds pages) | Automated: SotoExplorer explains why live access is unavailable and the snapshot works; Notepad opens through the file input and saves by download. The host page is a test page; VS Code itself was not run | Pass |
+| Chromium, page inside a sandboxed iframe of another origin (the way VS Code's Simple Browser embeds pages) | Automated: File Explorer explains why live access is unavailable and the snapshot works; Notepad opens through the file input and saves by download. The host page is a test page; VS Code itself was not run | Pass |
 | Chrome/Edge with the real OS picker and real permission prompts | **Not tested automatically.** OS dialogs cannot be driven from Playwright. | Manual check recommended before release |
 | Firefox, Safari | **Not tested.** The matrix above for these browsers is based on their documented API support, not on test runs. | — |
 
@@ -55,9 +55,9 @@ drag-and-drop of folders and keyboard lock works in Firefox and Safari using sna
 - **Embedded browsers (VS Code's Simple Browser, other in-app previews).** These show the page in an
   iframe inside a page of another origin. Chromium does not let such frames open file or folder
   pickers ("Cross origin sub frames aren't allowed to show a file picker"), even though the API is
-  present. SotoExplorer detects this and offers snapshots instead, and the compatibility screen says why;
+  present. File Explorer detects this and offers snapshots instead, and the compatibility screen says why;
   Notepad opens files with a file input and saves by download. For live folders, open the page in
   Chrome or Edge directly (Simple Browser has an *Open in default browser* button). Embedded browsers
   may also keep some shortcuts for themselves, and their storage can be separate from the normal browser's.
-- **Private windows.** Some browsers limit IndexedDB; SotoExplorer works for the session and warns
+- **Private windows.** Some browsers limit IndexedDB; File Explorer works for the session and warns
   that nothing will be remembered.
