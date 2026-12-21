@@ -1,0 +1,29 @@
+.blog-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+/* Same pills as the app tags on the home page. */
+.blog-tag {
+    display: inline-block;
+    font-size: 0.8rem;
+    padding: 0.1rem 0.55rem;
+    border-radius: 999px;
+    background: #eef0fb;
+    color: #3b3a8f;
+    text-decoration: none;
+}
+
+.blog-tag:hover {
+    background: #e0e3f8;
+    text-decoration: underline;
+}
+
+.blog-tag:focus-visible {
+    outline: 2px solid #4f46e5;
+    outline-offset: 2px;
+}

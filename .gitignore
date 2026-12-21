@@ -429,3 +429,6 @@ FodyWeavers.xsd
 src/SotoLabs/wwwroot/apps/
 src/CsvExplorer/test-results/
 src/CsvExplorer/playwright-report/
+
+# Blog output (generated from content/blog/posts by tools/SotoLabs.BlogBuilder on every build)
+src/SotoLabs/wwwroot/blog-data/
