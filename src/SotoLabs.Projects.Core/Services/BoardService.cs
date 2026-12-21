@@ -126,6 +126,7 @@ public sealed class BoardService(ProjectStore store)
                 cardCopy.AutomationMarks = [];
                 cardCopy.RecurrenceSourceId = null;
                 cardCopy.OccurrenceDate = null;
+                foreach (var subtask in cardCopy.Subtasks) subtask.Id = Ids.New();
                 foreach (var checklist in cardCopy.Checklists)
                 {
                     checklist.Id = Ids.New();

@@ -9,7 +9,7 @@
     </div>
 
     <h3>Keyword</h3>
-    <input id="pm-filter-keyword" class="pm-input" placeholder="Search cards, labels, checklists…" value="@Filter.Keyword" @oninput="KeywordInput" aria-label="Keyword" />
+    <input id="pm-filter-keyword" class="pm-input" placeholder="Search cards, labels, subtasks, checklists…" value="@Filter.Keyword" @oninput="KeywordInput" aria-label="Keyword" />
 
     <h3>Completion</h3>
     <div class="pm-row">
@@ -71,6 +71,7 @@
             </select></label>
         <label class="pm-check"><input type="checkbox" checked="@Filter.HasAttachments" @onchange="() => Set(() => Filter.HasAttachments = !Filter.HasAttachments)" /> Has attachments</label>
         <label class="pm-check"><input type="checkbox" checked="@Filter.IncompleteChecklist" @onchange="() => Set(() => Filter.IncompleteChecklist = !Filter.IncompleteChecklist)" /> Has incomplete checklist items</label>
+        <label class="pm-check"><input type="checkbox" checked="@Filter.OpenSubtasks" @onchange="() => Set(() => Filter.OpenSubtasks = !Filter.OpenSubtasks)" /> Has open subtasks</label>
     </div>
 
     @if (Board.CustomFields.Count > 0)

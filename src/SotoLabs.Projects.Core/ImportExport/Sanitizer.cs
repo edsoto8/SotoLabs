@@ -251,6 +251,17 @@ internal static class Sanitizer
 
         c.CoverColor = c.CoverColor is null ? null : Palette.IsValid(c.CoverColor) ? c.CoverColor : null;
 
+        c.Subtasks = (c.Subtasks ?? []).Where(s => s is not null).ToList();
+        var subtaskIds = new HashSet<string>();
+        foreach (var subtask in c.Subtasks)
+        {
+            subtask.Id = UniqueId(subtask.Id, subtaskIds);
+            subtask.Title = NonEmpty(Text(subtask.Title, ImportLimits.Name), "Untitled subtask");
+            subtask.Notes = Text(subtask.Notes, ImportLimits.Description);
+            subtask.Status = Defined(subtask.Status);
+            if (subtask.Status != SubtaskStatus.Done) subtask.CompletedAt = null;
+        }
+
         c.Checklists = (c.Checklists ?? []).Where(l => l is not null).ToList();
         var checklistIds = new HashSet<string>();
         foreach (var checklist in c.Checklists)
@@ -432,6 +443,16 @@ internal static class Sanitizer
             card.Description = Text(card.Description, ImportLimits.Description);
             card.Priority = Defined(card.Priority);
             card.LabelIds = (card.LabelIds ?? []).Where(id => id is not null && t.Labels.Any(l => l.Id == id)).Distinct().ToList();
+            card.Subtasks = (card.Subtasks ?? []).Where(s => s is not null).ToList();
+            foreach (var subtask in card.Subtasks)
+            {
+                subtask.Id = FixId(subtask.Id);
+                subtask.Title = NonEmpty(Text(subtask.Title, ImportLimits.Name), "Untitled subtask");
+                subtask.Notes = Text(subtask.Notes, ImportLimits.Description);
+                subtask.Status = SubtaskStatus.ToDo;
+                subtask.DueDate = null;
+                subtask.CompletedAt = null;
+            }
             card.Checklists = (card.Checklists ?? []).Where(c => c is not null).ToList();
             foreach (var checklist in card.Checklists)
             {

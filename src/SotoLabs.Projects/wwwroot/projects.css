@@ -464,6 +464,31 @@ body.pm-dragging, body.pm-dragging * { cursor: grabbing !important; -webkit-user
 .pm-check-item.pm-done .pm-check-item-text { text-decoration: line-through; color: var(--pm-text-3); }
 .pm-check-item .pm-item-actions { display: flex; gap: 2px; opacity: 0; }
 .pm-check-item:hover .pm-item-actions, .pm-check-item:focus-within .pm-item-actions { opacity: 1; }
+
+/* Subtasks: the work items of a card (status, notes, due date). */
+.pm-subtasks { margin-bottom: 20px; }
+.pm-subtasks-summary { margin-left: 8px; font-size: 12px; font-weight: 400; color: var(--pm-text-2); }
+.pm-subtask-items { display: flex; flex-direction: column; gap: 4px; min-height: 6px; }
+.pm-subtask { display: flex; align-items: flex-start; gap: 8px; padding: 6px 8px; border: 1px solid var(--pm-border); border-left: 3px solid var(--pm-border-strong); border-radius: 4px; background: var(--pm-surface); }
+.pm-subtask:hover { background: var(--pm-hover); }
+.pm-subtask-progress { border-left-color: var(--pm-accent); }
+.pm-subtask-done { border-left-color: var(--pm-success); }
+.pm-subtask > input[type=checkbox] { margin-top: 5px; width: 16px; height: 16px; accent-color: var(--pm-success); flex: 0 0 auto; }
+.pm-subtask .pm-grip { margin-top: 3px; }
+.pm-subtask-main { flex: 1; min-width: 0; }
+.pm-subtask-title { display: block; cursor: pointer; padding-top: 2px; overflow-wrap: anywhere; }
+.pm-subtask-done .pm-subtask-title { text-decoration: line-through; color: var(--pm-text-3); }
+.pm-subtask-notes { margin-top: 2px; font-size: 12px; color: var(--pm-text-2); display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.pm-subtask-notes p, .pm-subtask-notes ul, .pm-subtask-notes ol { margin: 0; }
+.pm-subtask-status { width: auto; flex: 0 0 auto; min-height: 26px; padding: 0 6px; font-size: 12px; border-radius: 12px; }
+.pm-subtask-progress .pm-subtask-status { background: var(--pm-accent-soft); color: var(--pm-accent); border-color: var(--pm-accent); }
+.pm-subtask-done .pm-subtask-status { background: var(--pm-success-soft); color: var(--pm-success); border-color: var(--pm-success); }
+.pm-subtask .pm-item-actions { display: flex; gap: 2px; opacity: 0; flex: 0 0 auto; }
+.pm-subtask:hover .pm-item-actions, .pm-subtask:focus-within .pm-item-actions { opacity: 1; }
+.pm-subtask-editor { flex: 1; display: flex; flex-direction: column; gap: 6px; }
+.pm-subtask-add { display: flex; gap: 6px; align-items: flex-start; margin-top: 6px; }
+.pm-subtask-add .pm-textarea { min-height: 34px; resize: vertical; }
+@media (hover: none) { .pm-subtask .pm-item-actions { opacity: 1; } }
 .pm-grip { cursor: grab; color: var(--pm-text-3); padding: 0 2px; user-select: none; touch-action: none; }
 .pm-attachment { display: flex; gap: 12px; align-items: center; padding: 6px; border-radius: 6px; }
 .pm-attachment:hover { background: var(--pm-hover); }

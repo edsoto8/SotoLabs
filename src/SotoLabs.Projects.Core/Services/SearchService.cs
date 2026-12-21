@@ -20,7 +20,7 @@ public sealed record SearchResult(
     string? BoardId,
     bool IsArchived);
 
-/// <summary>Global search across workspaces, boards and cards (titles, descriptions, labels, checklist items and comments).</summary>
+/// <summary>Global search across workspaces, boards and cards (titles, descriptions, labels, subtasks, checklist items and comments).</summary>
 public static partial class SearchService
 {
     public static string[] Terms(string query) =>
@@ -46,6 +46,10 @@ public static partial class SearchService
         foreach (var id in card.LabelIds)
         {
             if (Has(board.FindLabel(id)?.Name, term)) return true;
+        }
+        foreach (var subtask in card.Subtasks)
+        {
+            if (Has(subtask.Title, term) || Has(subtask.Notes, term)) return true;
         }
         foreach (var checklist in card.Checklists)
         {
@@ -119,6 +123,11 @@ public static partial class SearchService
     {
         if (Has(card.Title, term)) return Excerpt(card.Description, term) is { Length: > 0 } d ? d : null;
         if (Has(card.Description, term)) return Excerpt(card.Description, term);
+        foreach (var subtask in card.Subtasks)
+        {
+            if (Has(subtask.Title, term)) return "Subtask: " + subtask.Title;
+            if (Has(subtask.Notes, term)) return "Subtask: " + subtask.Title + " — " + Excerpt(subtask.Notes, term);
+        }
         foreach (var item in card.Checklists.SelectMany(c => c.Items))
         {
             if (Has(item.Text, term)) return "Checklist: " + item.Text;

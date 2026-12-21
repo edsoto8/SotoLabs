@@ -57,6 +57,71 @@ public sealed class CardDialogTests : ProjectsTestContext
     }
 
     [Fact]
+    public void Subtasks_can_be_added_from_the_composer_one_per_line()
+    {
+        var cut = RenderDialog();
+
+        cut.Find($"textarea#add-subtask-{card.Id}").Input("Write migration\n- Update API\n");
+        cut.Find(".pm-subtask-add button").Click();
+
+        Assert.Equal(["Write migration", "Update API"], Store.FindCard(card.Id)!.Subtasks.Select(s => s.Title));
+        cut.WaitForAssertion(() => Assert.Equal(2, cut.FindAll(".pm-subtask").Count));
+        Assert.Contains("0 of 2 done", cut.Find(".pm-subtasks-summary").TextContent);
+        Assert.Equal("", cut.Find($"textarea#add-subtask-{card.Id}").GetAttribute("value") ?? "");
+    }
+
+    [Fact]
+    public void Subtask_status_select_and_checkbox_update_the_store()
+    {
+        var subtask = Cards.AddSubtask(card, "Write migration")!;
+        var cut = RenderDialog();
+
+        cut.Find("select.pm-subtask-status").Change(nameof(SubtaskStatus.InProgress));
+        Assert.Equal(SubtaskStatus.InProgress, Store.FindCard(card.Id)!.Subtasks[0].Status);
+        cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".pm-subtask.pm-subtask-progress")));
+        Assert.Contains("1 in progress", cut.Find(".pm-subtasks-summary").TextContent);
+
+        cut.Find($".pm-subtask[data-subtask-id='{subtask.Id}'] input[type=checkbox]").Change(true);
+        Assert.True(Store.FindCard(card.Id)!.Subtasks[0].IsDone);
+        cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".pm-subtask.pm-subtask-done")));
+    }
+
+    [Fact]
+    public void Subtask_notes_are_rendered_as_safe_markdown_and_can_be_edited()
+    {
+        var subtask = Cards.AddSubtask(card, "Write migration")!;
+        Cards.EditSubtask(card, subtask.Id, "Write migration", "Use **batches**.<script>alert(1)</script>", null);
+        var cut = RenderDialog();
+
+        var notes = cut.Find(".pm-subtask-notes");
+        Assert.Equal("batches", notes.QuerySelector("strong")!.TextContent);
+        Assert.Empty(cut.FindAll("script"));
+
+        cut.Find(".pm-subtask-title").Click();
+        cut.Find($"input#subtask-title-{subtask.Id}").Input("Write the migration");
+        cut.Find("textarea[aria-label='Subtask notes']").Input("Done in two steps.");
+        cut.FindAll(".pm-subtask-editor button").Single(b => b.TextContent == "Save").Click();
+
+        var stored = Store.FindCard(card.Id)!.Subtasks.Single();
+        Assert.Equal("Write the migration", stored.Title);
+        Assert.Equal("Done in two steps.", stored.Notes);
+    }
+
+    [Fact]
+    public void A_comment_can_be_converted_to_subtasks()
+    {
+        Cards.AddComment(card, "- Update schema\n- Backfill data");
+        var cut = RenderDialog();
+
+        cut.FindAll(".pm-comment button").Single(b => b.TextContent == "Convert to subtasks").Click();
+
+        var stored = Store.FindCard(card.Id)!;
+        Assert.Equal(["Update schema", "Backfill data"], stored.Subtasks.Select(s => s.Title));
+        Assert.Empty(stored.Comments);
+        cut.WaitForAssertion(() => Assert.Equal(2, cut.FindAll(".pm-subtask").Count));
+    }
+
+    [Fact]
     public void Changing_the_priority_select_updates_the_card_in_the_store()
     {
         var cut = RenderDialog();

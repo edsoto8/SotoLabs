@@ -112,6 +112,29 @@ public sealed class CardTileTests : ProjectsTestContext
     }
 
     [Fact]
+    public void Subtask_badge_counts_done_subtasks_separately_from_checklists()
+    {
+        var added = Cards.AddSubtasks(card, ["Design", "Build", "Ship"]);
+        Cards.SetSubtaskStatus(card, added[0].Id, SubtaskStatus.Done);
+        Cards.SetSubtaskStatus(card, added[1].Id, SubtaskStatus.InProgress);
+
+        var cut = RenderTile();
+        var badge = cut.Find(".pm-badge[title^='Subtasks']");
+        Assert.StartsWith("1/3", badge.TextContent.Trim());
+        Assert.DoesNotContain("pm-badge-done", badge.ClassList);
+        Assert.Empty(cut.FindAll(".pm-badge[title^='Checklist items']"));
+
+        Clock.Advance();
+        Cards.SetSubtaskStatus(card, added[1].Id, SubtaskStatus.Done);
+        Cards.SetSubtaskStatus(card, added[2].Id, SubtaskStatus.Done);
+        cut.Render();
+
+        badge = cut.Find(".pm-badge[title^='Subtasks']");
+        Assert.StartsWith("3/3", badge.TextContent.Trim());
+        Assert.Contains("pm-badge-done", badge.ClassList);
+    }
+
+    [Fact]
     public void Html_in_the_title_is_rendered_as_text_not_as_elements()
     {
         const string title = "<script>alert(1)</script><img src=x onerror=alert(2)>";

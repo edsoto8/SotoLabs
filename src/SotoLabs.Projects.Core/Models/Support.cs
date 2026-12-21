@@ -48,6 +48,8 @@ public sealed class TemplateCard
     /// <summary>Label ids, which refer to the template's own labels.</summary>
     public List<string> LabelIds { get; set; } = [];
     public Priority Priority { get; set; }
+    /// <summary>Subtask titles and notes (status, dates and ids are not part of a template).</summary>
+    public List<Subtask> Subtasks { get; set; } = [];
     public List<Checklist> Checklists { get; set; } = [];
 }
 

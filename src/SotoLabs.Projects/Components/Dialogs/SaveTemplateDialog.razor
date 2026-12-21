@@ -4,7 +4,7 @@
     <p class="pm-muted pm-small">The template copies this board's lists, labels, custom fields and rules. New boards made from it get their own copy; the template itself never changes when used.</p>
     <div class="pm-field"><label for="pm-tpl-name">Template name</label><input id="pm-tpl-name" class="pm-input" @bind="name" maxlength="120" /></div>
     <div class="pm-field"><label for="pm-tpl-desc">Description</label><input id="pm-tpl-desc" class="pm-input" @bind="description" maxlength="300" /></div>
-    <label class="pm-check"><input type="checkbox" @bind="includeCards" /> Include the current cards (titles, descriptions, labels, priorities and checklists)</label>
+    <label class="pm-check"><input type="checkbox" @bind="includeCards" /> Include the current cards (titles, descriptions, labels, priorities, subtasks and checklists)</label>
     <div class="pm-modal-foot">
         <button class="pm-btn" @onclick="OnClose">Cancel</button>
         <button class="pm-btn pm-btn-primary" @onclick="Save" disabled="@string.IsNullOrWhiteSpace(name)">Save template</button>

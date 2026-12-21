@@ -1,0 +1,222 @@
+@* The subtasks of a card: the work a card (ticket) needs. Each has a status, optional notes and a due date; drag via .pm-grip to reorder. *@
+@inject CardService Cards
+@inject ProjectsApp App
+@inject ProjectsJs Js
+@inject ProjectStore Store
+@implements IAsyncDisposable
+@{
+    var (done, total) = Card.SubtaskProgress();
+    var percent = total == 0 ? 0 : (int)Math.Round(100.0 * done / total);
+    var inProgress = Card.Subtasks.Count(s => s.Status == SubtaskStatus.InProgress);
+    var today = DateOnly.FromDateTime(Store.Clock.Now.DateTime);
+}
+<section class="pm-subtasks" aria-label="Subtasks">
+    <div class="pm-cd-section-head">
+        <Icon Name="subtask" />
+        <h3>Subtasks
+            @if (total > 0)
+            {
+                <span class="pm-subtasks-summary">@done of @total done@(inProgress > 0 ? $" · {inProgress} in progress" : "")</span>
+            }
+        </h3>
+        @if (done > 0)
+        {
+            <button class="pm-btn pm-btn-sm" @onclick="() => hideDone = !hideDone">@(hideDone ? $"Show done ({done})" : "Hide done")</button>
+        }
+    </div>
+    @if (total > 0)
+    {
+        <div class="pm-checklist-progress">
+            <b>@percent%</b>
+            <div class="pm-progress @(percent == 100 ? "pm-done" : "")" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@percent" aria-label="Subtask progress"><span style="width: @percent%"></span></div>
+        </div>
+    }
+    <div class="pm-subtask-items" data-subtasks="@Card.Id" @ref="root">
+        @foreach (var subtask in Card.Subtasks)
+        {
+            if (hideDone && subtask.IsDone) continue;
+            <div class="pm-subtask pm-subtask-@StatusKey(subtask.Status)" data-subtask-id="@subtask.Id" @key="subtask.Id">
+                <span class="pm-grip" title="Drag to reorder" aria-hidden="true"><Icon Name="grip" Size="14" /></span>
+                <input type="checkbox" checked="@subtask.IsDone" @onchange="() => Cards.ToggleSubtask(Card, subtask.Id)" aria-label="Done: @subtask.Title" title="@(subtask.IsDone ? "Mark not done" : "Mark done")" />
+                @if (editingId == subtask.Id)
+                {
+                    <div class="pm-subtask-editor">
+                        <input id="@($"subtask-title-{subtask.Id}")" class="pm-input" @bind="editTitle" @bind:event="oninput" @onkeydown="e => TitleKey(e, subtask)" @onkeydown:stopPropagation
+                               data-escape-local maxlength="500" aria-label="Subtask title" />
+                        <textarea data-escape-local class="pm-textarea" rows="3" @bind="editNotes" @bind:event="oninput" @onkeydown="e => NotesKey(e, subtask)" @onkeydown:stopPropagation
+                                  placeholder="Notes (optional). Markdown: **bold**, `code`, - lists, [links](https://…)" aria-label="Subtask notes" maxlength="50000"></textarea>
+                        <div class="pm-row">
+                            <label class="pm-small">Due <input type="date" class="pm-input" style="width: auto; min-height: 28px" @bind="editDue" /></label>
+                            <button class="pm-btn pm-btn-primary pm-btn-sm" @onclick="() => SaveEdit(subtask)">Save</button>
+                            <button class="pm-btn pm-btn-sm" @onclick="() => editingId = null">Cancel</button>
+                            <span class="pm-small pm-muted">Ctrl+Enter to save</span>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <div class="pm-subtask-main">
+                        <span class="pm-subtask-title" @onclick="() => BeginEdit(subtask)" tabindex="0" @onkeydown='e => { if (e.Key == "Enter") BeginEdit(subtask); }' role="button" aria-label="Edit subtask: @subtask.Title">
+                            @subtask.Title
+                            @if (subtask.DueDate is { } d)
+                            {
+                                var overdue = !subtask.IsDone && d < today;
+                                <span class="pm-badge pm-small @(overdue ? "pm-badge-due-Overdue" : "")" style="margin-left: 6px" title="@(overdue ? "Overdue" : "Due")"><Icon Name="clock" Size="12" /> @d.ToString("MMM d", CultureInfo.InvariantCulture)</span>
+                            }
+                        </span>
+                        @if (subtask.Notes.Length > 0)
+                        {
+                            <div class="pm-subtask-notes pm-markdown">@((MarkupString)Markdown.ToHtml(subtask.Notes))</div>
+                        }
+                    </div>
+                    <select class="pm-select pm-subtask-status" value="@subtask.Status" @onchange="e => StatusChanged(subtask, e)" aria-label="Status of @subtask.Title">
+                        @foreach (var status in Enum.GetValues<SubtaskStatus>()) { <option value="@status">@CardService.SubtaskStatusText(status)</option> }
+                    </select>
+                    <span class="pm-item-actions">
+                        <button class="pm-btn pm-btn-subtle pm-btn-sm pm-icon-btn" title="Move up" aria-label="Move subtask up" @onclick="() => MoveBy(subtask, -1)">↑</button>
+                        <button class="pm-btn pm-btn-subtle pm-btn-sm pm-icon-btn" title="Move down" aria-label="Move subtask down" @onclick="() => MoveBy(subtask, 1)">↓</button>
+                        <button class="pm-btn pm-btn-subtle pm-btn-sm pm-icon-btn" title="Convert to card" aria-label="Convert subtask to card" @onclick="() => Convert(subtask)"><Icon Name="board" Size="14" /></button>
+                        <button class="pm-btn pm-btn-subtle pm-btn-sm pm-icon-btn" title="Delete subtask" aria-label="Delete subtask" @onclick="() => Delete(subtask)"><Icon Name="trash" Size="14" /></button>
+                    </span>
+                }
+            </div>
+        }
+    </div>
+    <div class="pm-subtask-add">
+        <textarea data-enter-commits data-escape-local id="@($"add-subtask-{Card.Id}")" class="pm-textarea" rows="1" placeholder="Add a subtask… (paste several lines to add several)"
+                  @bind="newText" @bind:event="oninput" @onkeydown="AddKey" @onkeydown:stopPropagation aria-label="New subtask" maxlength="20000"></textarea>
+        <button class="pm-btn pm-btn-sm" disabled="@string.IsNullOrWhiteSpace(newText)" @onclick="Add">Add</button>
+    </div>
+</section>
+
+@code {
+    private ElementReference root;
+    private DotNetObjectReference<SubtaskList>? selfRef;
+    private int sortable;
+    private bool hideDone;
+    private string newText = "";
+    private string? editingId;
+    private string editTitle = "";
+    private string editNotes = "";
+    private DateOnly? editDue;
+    private string? focusSelector;
+
+    [Parameter, EditorRequired] public TaskCard Card { get; set; } = null!;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            selfRef = DotNetObjectReference.Create(this);
+            sortable = await Js.Call<int>("makeSortable", root, new
+            {
+                item = "[data-subtask-id]",
+                container = "[data-subtasks]",
+                handle = ".pm-grip",
+                axis = "y",
+                itemId = "data-subtask-id",
+                containerId = "data-subtasks",
+                method = nameof(OnSubtaskDrop),
+            }, selfRef);
+        }
+        if (focusSelector is not null)
+        {
+            var selector = focusSelector;
+            focusSelector = null;
+            await Js.Focus(selector);
+        }
+    }
+
+    [JSInvokable]
+    public Task OnSubtaskDrop(string subtaskId, string containerId, string? beforeId)
+    {
+        // MoveSubtask takes the final index, counted without the moved subtask.
+        var others = Card.Subtasks.Where(s => s.Id != subtaskId).ToList();
+        var index = beforeId is null ? others.Count : others.FindIndex(s => s.Id == beforeId);
+        Cards.MoveSubtask(Card, subtaskId, index < 0 ? others.Count : index);
+        return Task.CompletedTask;
+    }
+
+    private static string StatusKey(SubtaskStatus status) => status switch
+    {
+        SubtaskStatus.InProgress => "progress",
+        SubtaskStatus.Done => "done",
+        _ => "todo",
+    };
+
+    private void Add()
+    {
+        var added = Cards.AddSubtasks(Card, newText.Split('\n'));
+        if (added.Count > 0) newText = "";
+    }
+
+    private void AddKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && !e.ShiftKey) Add();
+        else if (e.Key == "Escape") newText = "";
+    }
+
+    private void StatusChanged(Subtask subtask, ChangeEventArgs e)
+    {
+        if (Enum.TryParse<SubtaskStatus>(e.Value?.ToString(), out var status)) Cards.SetSubtaskStatus(Card, subtask.Id, status);
+    }
+
+    private void BeginEdit(Subtask subtask)
+    {
+        editingId = subtask.Id;
+        editTitle = subtask.Title;
+        editNotes = subtask.Notes;
+        editDue = subtask.DueDate;
+        focusSelector = $"#subtask-title-{subtask.Id}";
+    }
+
+    private void SaveEdit(Subtask subtask)
+    {
+        Cards.EditSubtask(Card, subtask.Id, editTitle, editNotes, editDue);
+        editingId = null;
+    }
+
+    private void TitleKey(KeyboardEventArgs e, Subtask subtask)
+    {
+        if (e.Key == "Enter") SaveEdit(subtask);
+        else if (e.Key == "Escape") editingId = null;
+    }
+
+    private void NotesKey(KeyboardEventArgs e, Subtask subtask)
+    {
+        if (e.Key == "Enter" && (e.CtrlKey || e.MetaKey)) SaveEdit(subtask);
+        else if (e.Key == "Escape") editingId = null;
+    }
+
+    private void MoveBy(Subtask subtask, int delta)
+    {
+        var index = Card.Subtasks.IndexOf(subtask);
+        var target = index + delta;
+        if (index < 0 || target < 0 || target >= Card.Subtasks.Count) return;
+        Cards.MoveSubtask(Card, subtask.Id, target);
+    }
+
+    private void Convert(Subtask subtask)
+    {
+        var created = Cards.ConvertSubtaskToCard(Card, subtask.Id);
+        App.ToastWithUndo($"Created card “{created.Title}”.");
+    }
+
+    private void Delete(Subtask subtask)
+    {
+        Cards.DeleteSubtask(Card, subtask.Id);
+        App.ToastWithUndo($"Deleted subtask “{subtask.Title}”.");
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            if (sortable != 0) await Js.Call("disposeSortable", sortable);
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        selfRef?.Dispose();
+    }
+}

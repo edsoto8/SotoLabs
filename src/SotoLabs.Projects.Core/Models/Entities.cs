@@ -128,6 +128,8 @@ public sealed class TaskCard : IEntity, IArchivable
     public TimeOnly? DueTime { get; set; }
     public bool IsComplete { get; set; }
     public DateTimeOffset? CompletedAt { get; set; }
+    /// <summary>Pieces of work inside the card (the card is the ticket, subtasks are what it takes to finish it).</summary>
+    public List<Subtask> Subtasks { get; set; } = [];
     public List<Checklist> Checklists { get; set; } = [];
     public List<Attachment> Attachments { get; set; } = [];
     public List<Comment> Comments { get; set; } = [];
@@ -161,6 +163,12 @@ public sealed class TaskCard : IEntity, IArchivable
         return (done, total);
     }
 
+    public (int Done, int Total) SubtaskProgress() =>
+        (Subtasks.Count(s => s.Status == SubtaskStatus.Done), Subtasks.Count);
+
+    [JsonIgnore]
+    public bool HasOpenSubtasks => Subtasks.Exists(s => s.Status != SubtaskStatus.Done);
+
     [JsonIgnore]
     public bool HasIncompleteChecklist
     {
@@ -170,6 +178,32 @@ public sealed class TaskCard : IEntity, IArchivable
             return total > 0 && done < total;
         }
     }
+}
+
+public enum SubtaskStatus
+{
+    ToDo,
+    InProgress,
+    Done,
+}
+
+/// <summary>
+/// A unit of work inside a card. Unlike a checklist item it has a status (to do, in progress, done) and its own
+/// notes, so a card can be a ticket and its subtasks the work that has to happen for it.
+/// </summary>
+public sealed class Subtask
+{
+    public string Id { get; set; } = Ids.New();
+    public string Title { get; set; } = "";
+    public SubtaskStatus Status { get; set; }
+    /// <summary>Optional details, rendered as lightweight Markdown.</summary>
+    public string Notes { get; set; } = "";
+    public DateOnly? DueDate { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset? CompletedAt { get; set; }
+
+    [JsonIgnore]
+    public bool IsDone => Status == SubtaskStatus.Done;
 }
 
 public sealed class Checklist
@@ -291,4 +325,7 @@ public enum ActivityAction
     AutomationApplied,
     RecurringCardCreated,
     CustomFieldChanged,
+    SubtaskAdded,
+    SubtaskStatusChanged,
+    SubtaskRemoved,
 }

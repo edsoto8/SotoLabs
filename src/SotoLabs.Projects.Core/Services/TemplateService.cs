@@ -57,6 +57,7 @@ public sealed class TemplateService(ProjectStore store)
                         Description = card.Description,
                         LabelIds = [.. card.LabelIds],
                         Priority = card.Priority,
+                        Subtasks = card.Subtasks.Select(s => new Subtask { Title = s.Title, Notes = s.Notes }).ToList(),
                         Checklists = card.Checklists.Select(c => new Checklist
                         {
                             Title = c.Title,
@@ -154,6 +155,7 @@ public sealed class TemplateService(ProjectStore store)
                     Priority = t.Priority,
                     LabelIds = t.LabelIds.Where(labelMap.ContainsKey).Select(id => labelMap[id]).ToList(),
                     Position = ++counts[t.ListIndex] * Ordering.Step,
+                    Subtasks = t.Subtasks.Select(s => new Subtask { Title = s.Title, Notes = s.Notes, CreatedAt = scope.Now }).ToList(),
                     Checklists = t.Checklists.Select(c => new Checklist
                     {
                         Title = c.Title,

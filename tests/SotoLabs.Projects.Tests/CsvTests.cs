@@ -108,7 +108,7 @@ public class CsvTests
         var rows = Csv.Parse(CsvExport.Board(app.Store, app.Board.Id));
         Assert.Equal(
             ["Number", "Title", "Description", "List", "Labels", "Priority", "Start date", "Due date", "Due time",
-             "Complete", "Completed at", "Checklist done", "Checklist total", "Attachments", "Comments",
+             "Complete", "Completed at", "Subtasks done", "Subtasks total", "Checklist done", "Checklist total", "Attachments", "Comments",
              "Created", "Updated", "Archived", "Points", "Env", "Flag"],
             rows[0]);
         // Archived cards and cards on archived lists are left out by default.
@@ -125,10 +125,10 @@ public class CsvTests
         Assert.Equal("14:30", fix[8]);
         Assert.Equal("no", fix[9]);
         Assert.Equal("", fix[10]);
-        Assert.Equal(["1", "2", "2", "1"], fix[11..15]);
-        Assert.Equal("2026-03-10T09:00:00+00:00", fix[15]);
-        Assert.Equal("no", fix[17]);
-        Assert.Equal(["5", "Prod", "true"], fix[18..]);
+        Assert.Equal(["0", "0", "1", "2", "2", "1"], fix[11..17]);
+        Assert.Equal("2026-03-10T09:00:00+00:00", fix[17]);
+        Assert.Equal("no", fix[19]);
+        Assert.Equal(["5", "Prod", "true"], fix[20..]);
 
         var ship = rows.First(r => r[1] == "Ship it");
         Assert.Equal("yes", ship[9]);
@@ -142,8 +142,8 @@ public class CsvTests
         var app = SampleData.RichApp();
         var rows = Csv.Parse(CsvExport.Board(app.Store, app.Board.Id, includeArchived: true));
         Assert.Equal(6, rows.Count);
-        Assert.Equal("yes", rows.First(r => r[1] == "Old idea")[17]);
-        Assert.Equal("yes", rows.First(r => r[1] == "Parked card")[17]);
+        Assert.Equal("yes", rows.First(r => r[1] == "Old idea")[19]);
+        Assert.Equal("yes", rows.First(r => r[1] == "Parked card")[19]);
     }
 
     [Fact]

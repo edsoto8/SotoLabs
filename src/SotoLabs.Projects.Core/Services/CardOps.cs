@@ -118,7 +118,7 @@ public static class CardOps
         }
     }
 
-    /// <summary>Copies a card into a list. Comments and activity are not copied; checklists and attachments are.</summary>
+    /// <summary>Copies a card into a list. Comments and activity are not copied; subtasks, checklists and attachments are.</summary>
     public static TaskCard Copy(ChangeScope scope, TaskCard source, BoardList target, int index, string? title = null, string? id = null)
     {
         var store = scope.Store;
@@ -133,6 +133,7 @@ public static class CardOps
         copy.Recurrence = null;
         copy.RecurrenceSourceId = null;
         copy.OccurrenceDate = null;
+        foreach (var subtask in copy.Subtasks) subtask.Id = Ids.New();
         foreach (var checklist in copy.Checklists)
         {
             checklist.Id = Ids.New();

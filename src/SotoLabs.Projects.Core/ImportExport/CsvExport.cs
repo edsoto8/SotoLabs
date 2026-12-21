@@ -10,7 +10,7 @@ public static class CsvExport
     public static readonly IReadOnlyList<string> StandardColumns =
     [
         "Number", "Title", "Description", "List", "Labels", "Priority", "Start date", "Due date", "Due time",
-        "Complete", "Completed at", "Checklist done", "Checklist total", "Attachments", "Comments",
+        "Complete", "Completed at", "Subtasks done", "Subtasks total", "Checklist done", "Checklist total", "Attachments", "Comments",
         "Created", "Updated", "Archived",
     ];
 
@@ -37,6 +37,7 @@ public static class CsvExport
             {
                 if (card.IsArchived && !includeArchived) continue;
                 var (done, total) = card.ChecklistProgress();
+                var (subtasksDone, subtasksTotal) = card.SubtaskProgress();
                 var row = new List<string>
                 {
                     Int(card.Number),
@@ -50,6 +51,8 @@ public static class CsvExport
                     card.DueDate is not null && card.DueTime is { } t ? t.ToString("HH:mm", CultureInfo.InvariantCulture) : "",
                     YesNo(card.IsComplete),
                     Instant(card.CompletedAt),
+                    Int(subtasksDone),
+                    Int(subtasksTotal),
                     Int(done),
                     Int(total),
                     Int(card.Attachments.Count),

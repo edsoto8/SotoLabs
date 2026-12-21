@@ -105,6 +105,8 @@
                         }
                     </section>
 
+                    <SubtaskList Card="card" />
+
                     @if (board.CustomFields.Count > 0)
                     {
                         <section>
@@ -213,6 +215,7 @@
                                     <div class="pm-row" style="gap: 4px">
                                         <button class="pm-btn pm-btn-subtle pm-btn-sm" @onclick="() => { editingCommentId = comment.Id; editingCommentText = comment.Text; }">Edit</button>
                                         <button class="pm-btn pm-btn-subtle pm-btn-sm" @onclick="() => DeleteComment(comment)">Delete</button>
+                                        <button class="pm-btn pm-btn-subtle pm-btn-sm" title="Turn each line of this comment into a subtask and remove the comment" @onclick="() => ConvertComment(comment)">Convert to subtasks</button>
                                     </div>
                                 }
                             </div>
@@ -236,6 +239,7 @@
 
                 <aside class="pm-cd-side" aria-label="Card actions">
                     <h4>Add to card</h4>
+                    <button class="pm-btn pm-btn-sm pm-btn-block" @onclick="FocusSubtask"><Icon Name="subtask" /> Subtask</button>
                     <Popover ButtonClass="pm-btn pm-btn-sm pm-btn-block" Title="Add checklist" IsMenu="false" WrapClass="pm-block">
                         <Button><Icon Name="checklist" /> Checklist</Button>
                         <ChildContent Context="pop">
@@ -415,6 +419,8 @@
 
     private void Close() => Ui.OpenCard(null);
 
+    private async Task FocusSubtask() => await Js.Focus($"#add-subtask-{card!.Id}");
+
     private static string? DateText(DateOnly? date) => date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     private static DateOnly? ParseDate(object? value) =>
@@ -579,6 +585,13 @@
     {
         Cards.DeleteComment(card!, comment.Id);
         App.ToastWithUndo("Comment deleted.");
+    }
+
+    private void ConvertComment(Comment comment)
+    {
+        var added = Cards.ConvertCommentToSubtasks(card!, comment.Id);
+        if (added.Count == 0) return;
+        App.ToastWithUndo(added.Count == 1 ? "Converted the comment to a subtask." : $"Converted the comment to {added.Count} subtasks.");
     }
 
     // ---------------------------------------------------------- attachments

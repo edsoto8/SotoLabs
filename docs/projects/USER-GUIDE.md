@@ -47,6 +47,12 @@ Click a card (or focus it and press **Enter**) to open it. Changes save automati
 - **Description**: supports lightweight Markdown: `# heading`, `**bold**`, `*italic*`, `~~strike~~`,
   `` `code` ``, lists, `- [ ] task lists`, `> quotes` and links. Press **Ctrl+Enter** to save. If you
   close the dialog without saving, your draft is kept and offered next time.
+- **Subtasks**: when a card is a ticket, its subtasks are the work that has to happen for it. Type in
+  *Add a subtask…* and press **Enter** (paste several lines to add several; `- [x] done item` adds it as
+  done). Each subtask has a status (*To do*, *In progress*, *Done*), optional Markdown notes and a due
+  date: click its title to edit them. Drag the handle to reorder, or turn a subtask into its own card.
+  If you have been writing to-dos as a comment, use **Convert to subtasks** on that comment. The card on
+  the board shows how many subtasks are done.
 - **Checklists**: add as many as you like. Drag items to reorder them, hide completed items, give items
   due dates, copy items from another checklist, or turn an item into its own card.
 - **Attachments**: upload images, documents, text files and archives (up to 10 MB each by default), or add
@@ -76,10 +82,10 @@ Filters apply to every view.
 
 ## Finding things
 
-- **Search** (`/` or the search box): finds boards and cards by title, description, checklist items,
+- **Search** (`/` or the search box): finds boards and cards by title, description, subtasks, checklist items,
   comments and labels across all boards. Tick *Include archived* to search the archive too.
 - **Filter** (`F` or the Filter button): narrow a board by keyword, labels, priority, completion, due
-  date, checklist, attachments, recent updates and custom fields. The board shows how many cards match.
+  date, checklist, open subtasks, attachments, recent updates and custom fields. The board shows how many cards match.
   **Clear all filters** resets it.
 
 ## Templates

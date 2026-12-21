@@ -93,6 +93,158 @@ public sealed class CardService(ProjectStore store)
 
     public void Delete(TaskCard card) => store.Mutate("Delete card", scope => scope.Remove(card));
 
+    // ------------------------------------------------------------ subtasks
+
+    /// <summary>Adds one subtask at the end. Returns null for a blank title.</summary>
+    public Subtask? AddSubtask(TaskCard card, string title) => AddSubtasks(card, [title]).FirstOrDefault();
+
+    /// <summary>
+    /// Adds several subtasks in one undo step. Each entry may carry a list marker (<c>- </c>, <c>1. </c>,
+    /// <c>[ ] </c>, <c>[x] </c>); a checked box adds the subtask as done. Blank entries are skipped.
+    /// </summary>
+    public IReadOnlyList<Subtask> AddSubtasks(TaskCard card, IEnumerable<string> titles)
+    {
+        var parsed = titles.Select(ParseSubtaskLine).Where(p => p.Title.Length > 0).ToList();
+        if (parsed.Count == 0) return [];
+        return store.Mutate(parsed.Count == 1 ? "Add subtask" : "Add subtasks", scope => AddParsedSubtasks(scope, card, parsed));
+    }
+
+    public void EditSubtask(TaskCard card, string subtaskId, string title, string notes, DateOnly? due) =>
+        SubtaskEdit(card, subtaskId, "Edit subtask", (_, s) =>
+        {
+            if (!string.IsNullOrWhiteSpace(title)) s.Title = title.ReplaceLineEndings(" ").Trim();
+            s.Notes = notes.TrimEnd();
+            s.DueDate = due;
+        });
+
+    public void SetSubtaskStatus(TaskCard card, string subtaskId, SubtaskStatus status) =>
+        SubtaskEdit(card, subtaskId, "Change subtask status", (scope, s) =>
+        {
+            if (s.Status == status || !Enum.IsDefined(status)) return;
+            var old = s.Status;
+            s.Status = status;
+            s.CompletedAt = status == SubtaskStatus.Done ? scope.Now : null;
+            scope.Log(card.BoardId, card.Id, ActivityAction.SubtaskStatusChanged, s.Title, SubtaskStatusText(old), SubtaskStatusText(status));
+        });
+
+    /// <summary>Done becomes to do; anything else becomes done.</summary>
+    public void ToggleSubtask(TaskCard card, string subtaskId)
+    {
+        var subtask = card.Subtasks.Find(s => s.Id == subtaskId);
+        if (subtask is null) return;
+        SetSubtaskStatus(card, subtaskId, subtask.IsDone ? SubtaskStatus.ToDo : SubtaskStatus.Done);
+    }
+
+    public void DeleteSubtask(TaskCard card, string subtaskId) =>
+        SubtaskEdit(card, subtaskId, "Delete subtask", (scope, s) =>
+        {
+            card.Subtasks.Remove(s);
+            scope.Log(card.BoardId, card.Id, ActivityAction.SubtaskRemoved, card.Title, s.Title, null);
+        });
+
+    /// <summary>Moves a subtask to its final <paramref name="index"/>, counted without the subtask itself.</summary>
+    public void MoveSubtask(TaskCard card, string subtaskId, int index) =>
+        SubtaskEdit(card, subtaskId, "Reorder subtask", (_, s) =>
+        {
+            card.Subtasks.Remove(s);
+            card.Subtasks.Insert(Math.Clamp(index, 0, card.Subtasks.Count), s);
+        });
+
+    /// <summary>Turns a subtask into a new card placed right after this card; the subtask is removed.</summary>
+    public TaskCard ConvertSubtaskToCard(TaskCard card, string subtaskId) =>
+        store.Mutate("Convert subtask to card", scope =>
+        {
+            var subtask = card.Subtasks.First(s => s.Id == subtaskId);
+            var list = store.FindList(card.ListId)!;
+            var index = IndexOf(card) + 1;
+            scope.Touch(card);
+            card.Subtasks.Remove(subtask);
+            var created = CardOps.Create(scope, list, subtask.Title, index);
+            created.DueDate = subtask.DueDate;
+            var origin = $"Created from a subtask of #{card.Number} {card.Title}.";
+            created.Description = subtask.Notes.Length > 0 ? subtask.Notes + "\n\n" + origin : origin;
+            if (subtask.IsDone) CardOps.SetComplete(scope, created, true);
+            return created;
+        });
+
+    /// <summary>
+    /// Turns each non-empty line of a comment into a subtask and removes the comment, in one undo step.
+    /// Returns the subtasks created (none, and the comment is kept, when it has no usable lines).
+    /// </summary>
+    public IReadOnlyList<Subtask> ConvertCommentToSubtasks(TaskCard card, string commentId)
+    {
+        var comment = card.Comments.Find(c => c.Id == commentId);
+        if (comment is null) return [];
+        var parsed = comment.Text.Split('\n').Select(ParseSubtaskLine).Where(p => p.Title.Length > 0).ToList();
+        if (parsed.Count == 0) return [];
+        return store.Mutate("Convert comment to subtasks", scope =>
+        {
+            // Touch before changing anything so undo restores the comment too.
+            scope.Touch(card);
+            card.Comments.Remove(comment);
+            return AddParsedSubtasks(scope, card, parsed);
+        });
+    }
+
+    public static string SubtaskStatusText(SubtaskStatus status) => status switch
+    {
+        SubtaskStatus.InProgress => "In progress",
+        SubtaskStatus.Done => "Done",
+        _ => "To do",
+    };
+
+    /// <summary>Strips a leading list marker or task box (Markdown style) from one line.</summary>
+    internal static (string Title, bool Done) ParseSubtaskLine(string line)
+    {
+        var text = (line ?? "").Trim();
+        var done = false;
+        if (text is "-" or "*" or "+" or "•") return ("", false);
+        // "- ", "* ", "+ ", "1. ", "1) "
+        if (text.Length > 1 && text[0] is '-' or '*' or '+' or '•' && char.IsWhiteSpace(text[1])) text = text[2..].TrimStart();
+        else
+        {
+            var digits = 0;
+            while (digits < text.Length && char.IsAsciiDigit(text[digits])) digits++;
+            if (digits > 0 && digits + 1 < text.Length && text[digits] is '.' or ')' && char.IsWhiteSpace(text[digits + 1])) text = text[(digits + 2)..].TrimStart();
+        }
+        // "[ ] ", "[x] "
+        if (text.Length >= 3 && text[0] == '[' && text[2] == ']' && text[1] is ' ' or 'x' or 'X' && (text.Length == 3 || char.IsWhiteSpace(text[3])))
+        {
+            done = text[1] != ' ';
+            text = text[3..].TrimStart();
+        }
+        return (text.Trim(), done);
+    }
+
+    private static List<Subtask> AddParsedSubtasks(ChangeScope scope, TaskCard card, List<(string Title, bool Done)> parsed)
+    {
+        scope.Touch(card);
+        var added = new List<Subtask>();
+        foreach (var (title, done) in parsed)
+        {
+            var subtask = new Subtask
+            {
+                Title = title.Length <= 500 ? title : title[..500],
+                CreatedAt = scope.Now,
+                Status = done ? SubtaskStatus.Done : SubtaskStatus.ToDo,
+                CompletedAt = done ? scope.Now : null,
+            };
+            card.Subtasks.Add(subtask);
+            added.Add(subtask);
+            scope.Log(card.BoardId, card.Id, ActivityAction.SubtaskAdded, card.Title, null, subtask.Title);
+        }
+        return added;
+    }
+
+    private void SubtaskEdit(TaskCard card, string subtaskId, string label, Action<ChangeScope, Subtask> edit) =>
+        store.Mutate(label, scope =>
+        {
+            var subtask = card.Subtasks.Find(s => s.Id == subtaskId);
+            if (subtask is null) return;
+            scope.Touch(card);
+            edit(scope, subtask);
+        });
+
     // ------------------------------------------------------------ checklists
 
     public Checklist AddChecklist(TaskCard card, string title, Checklist? copyFrom = null) =>
