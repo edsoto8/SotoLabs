@@ -8,7 +8,7 @@ using SotoLabs.Explorer.Services;
 namespace SotoLabs.Explorer.Pages;
 
 /// <summary>
-/// SotoExplorer workspace: tabs of one or two panes, the sidebar, preview, search and every
+/// File Explorer workspace: tabs of one or two panes, the sidebar, preview, search and every
 /// dialog. All user actions are commands (see ExplorerPage.Commands.cs) so that keys, buttons,
 /// menus and the command palette share one implementation. The page never writes to the user's
 /// files: every file-system call goes through <see cref="IReadOnlyFileSystem"/>.

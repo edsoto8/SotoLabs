@@ -209,7 +209,7 @@ changes from deploying.
 
 ## Known limitations (v1)
 
-- No dark mode. The shared site layout has no dark theme (Notepad, SotoExplorer and Projects have their
+- No dark mode. The shared site layout has no dark theme (Notepad, File Explorer and Projects have their
   own), so the blog follows the light site theme.
 - No syntax highlighting. Code blocks are plain and carry a `language-…` class, ready for a highlighter
   later.

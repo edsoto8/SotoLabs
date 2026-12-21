@@ -17,7 +17,7 @@ public partial class ExplorerPage
         (ViewMode.Columns, "columns", "view.columns"),
     ];
 
-    private string PageTitleText => ready && !Pane.Location.IsEmpty ? $"{PaneTitle(Pane)} — SotoExplorer" : "SotoExplorer";
+    private string PageTitleText => ready && !Pane.Location.IsEmpty ? $"{PaneTitle(Pane)} — File Explorer" : "File Explorer";
 
     private string AppStyle =>
         $"--sx-sidebar-w:{S.SidebarWidth}px;--sx-preview-w:{S.PreviewWidth}px;--sx-font-size:{S.FontSize}px;";

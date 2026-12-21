@@ -1,9 +1,9 @@
-# SotoExplorer
+# File Explorer
 
 A keyboard-first, **read-only** file explorer for folders on your own computer, running entirely in
 the browser at `/explorer` in SotoLabs. No server, no uploads, no account.
 
-![SotoExplorer](screenshots/overview-light.png)
+![File Explorer](screenshots/overview-light.png)
 
 - **Browse** any number of folders you choose, with a tree, breadcrumbs, an editable address bar,
   tabs, dual panes and details / list / grid / column views.
@@ -51,7 +51,7 @@ scripts/e2e.sh                                 # Release publish + Playwright br
 node tests/e2e/bench/explorer-workflows.js     # keyboard workflows A–H (after a publish)
 ```
 
-Last run (2026-12-17): 1,991/1,991 .NET tests, 66/66 browser tests (22 of them SotoExplorer)
+Last run (2026-12-17): 1,991/1,991 .NET tests, 68/68 browser tests (23 of them File Explorer)
 on two consecutive runs, and all 8 keyboard workflows.
 
 The browser tests replace `showDirectoryPicker` with a test double backed by the Origin Private

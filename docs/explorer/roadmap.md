@@ -1,4 +1,4 @@
-# SotoExplorer — Roadmap
+# File Explorer — Roadmap
 
 Ideas for after version 1, roughly in priority order. Nothing here is implemented.
 

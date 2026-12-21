@@ -1,4 +1,4 @@
-# SotoExplorer — Known limitations
+# File Explorer — Known limitations
 
 ## By design (version 1 is read-only)
 
@@ -10,6 +10,9 @@
 
 - **Live folder access needs Chrome or Edge (desktop).** Firefox and Safari can only add a
   *snapshot*: a one-time file list that does not update and is not remembered after a reload.
+- **No live folders in embedded browsers.** In VS Code's Simple Browser and other in-app previews the page
+  runs in a frame of another origin, where Chromium blocks folder pickers. Only snapshots work there;
+  open the page in Chrome or Edge directly for live folders.
 - **Permission after reload.** Browsers drop folder permission between sessions; locations show
   "Reconnect" until you allow access again (one click per location, or "Reconnect all"). Browsers only
   show the prompt after a click or key press, so this cannot happen automatically.
@@ -45,7 +48,7 @@
   are slow to create and use memory for the session.
 - **Text-direction control characters** in names are displayed as `�` (to prevent extension spoofing);
   the real name is used for copying and opening.
-- **Several browser tabs** of SotoExplorer share stored settings and bookmarks but do not sync live;
+- **Several browser tabs** of File Explorer share stored settings and bookmarks but do not sync live;
   the last tab to save wins.
 - **Touch and small screens** work but are not optimized; the app targets desktop keyboards and mice.
 - **Accessibility** follows ARIA listbox/tree/dialog patterns and full keyboard operation, but it has

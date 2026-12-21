@@ -1,6 +1,6 @@
-# SotoExplorer — Architecture
+# File Explorer — Architecture
 
-SotoExplorer is a keyboard-first, **read-only** file explorer at `/explorer` in the SotoLabs Blazor
+File Explorer is a keyboard-first, **read-only** file explorer at `/explorer` in the SotoLabs Blazor
 WebAssembly app. It follows the same structure as Notepad: a feature folder with models, services
 and components, a full-window page using `FullscreenLayout`, and small ES modules for browser APIs.
 
@@ -23,7 +23,7 @@ src/SotoLabs/
 │                    AnalysisDialog, FilePreview, QuickLookDialog, PreviewPane, HighlightedText,
 │                    Thumbnail, Icon
 ├── Pages/ExplorerBenchmark.razor             /explorer/benchmark: in-browser search/index benchmarks
-├── wwwroot/css/explorer.css                  all SotoExplorer styles (scoped under .sx-app)
+├── wwwroot/css/explorer.css                  all File Explorer styles (scoped under .sx-app)
 └── wwwroot/js/explorer/
     ├── fs.js        directory handles, permissions, snapshot fallback, listing, walking, reading, object URLs
     ├── db.js        IndexedDB: mounts (handles), kv (JSON docs), index (packed metadata)

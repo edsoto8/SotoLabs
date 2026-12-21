@@ -186,7 +186,7 @@ public sealed class BookmarkService(IKeyValueStore store)
     }
 }
 
-/// <summary>A visited folder, previewed file or executed search, as remembered by SotoExplorer itself.</summary>
+/// <summary>A visited folder, previewed file or executed search, as remembered by File Explorer itself.</summary>
 public sealed class HistoryItem
 {
     public string RootId { get; set; } = "";
@@ -215,7 +215,7 @@ public sealed class HistoryData
 }
 
 /// <summary>
-/// Local history of what was done inside SotoExplorer (not of files opened elsewhere). Can be
+/// Local history of what was done inside File Explorer (not of files opened elsewhere). Can be
 /// disabled and cleared in Settings → Privacy.
 /// </summary>
 public sealed class HistoryService(IKeyValueStore store)

@@ -4,14 +4,14 @@
 @using SotoLabs.Explorer.Models
 @using SotoLabs.Explorer.Services
 
-@* Synthetic benchmarks for SotoExplorer's search engine, run inside WebAssembly. No files are read:
+@* Synthetic benchmarks for File Explorer's search engine, run inside WebAssembly. No files are read:
    entries are generated in memory with a fixed seed. Playwright scrapes the [data-bench] rows once
    [data-bench-done="true"] is set (see docs/explorer/performance.md). *@
 
-<PageTitle>SotoExplorer benchmarks</PageTitle>
+<PageTitle>File Explorer benchmarks</PageTitle>
 
 <div id="bench" data-bench-done="@(done ? "true" : "false")" style="font: 13px system-ui, sans-serif; padding: 12px; max-width: 1000px;">
-    <h1 style="font-size: 18px; margin: 0 0 4px;">SotoExplorer — synthetic benchmarks</h1>
+    <h1 style="font-size: 18px; margin: 0 0 4px;">File Explorer — synthetic benchmarks</h1>
     <p style="margin: 0 0 8px; color: #555;">
         Runtime: @System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription,
         @(OperatingSystem.IsBrowser() ? "WebAssembly (browser)" : "native").

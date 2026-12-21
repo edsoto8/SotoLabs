@@ -286,6 +286,42 @@ test("without the File System Access API: open via file input, Save downloads, l
     await context.close();
 });
 
+// VS Code's Simple Browser and other embedded previews run the page in a sandboxed frame of another
+// origin, where Chromium refuses file pickers even though the API exists. Notepad must use the file
+// input and download fallbacks there. The host page is served by Playwright routing; VS Code is not run.
+test("embedded in a cross-origin frame (like VS Code's Simple Browser): open via file input, Save downloads", async () => {
+    const { url, browser } = await h.setup();
+    const context = await browser.newContext({ viewport: { width: 1200, height: 800 }, acceptDownloads: true });
+    const host = await h.embeddingHost(url + "notepad", { width: 1180, height: 780 });
+    assert.notEqual(new URL(host.url).origin, new URL(url).origin);
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", e => errors.push(e.message));
+    await page.goto(host.url);
+    const app = page.frameLocator("iframe");
+    const editor = app.locator("textarea.np-textarea:not([hidden])");
+    await editor.waitFor({ timeout: 60_000 });
+    const frame = page.frames().find(f => f !== page.mainFrame());
+    assert.equal(await frame.evaluate(() => typeof window.showOpenFilePicker), "function", "the API exists, but Chromium blocks it in this frame");
+
+    await editor.click();
+    const chooser = page.waitForEvent("filechooser");
+    await page.keyboard.press("Control+o");
+    await (await chooser).setFiles([{ name: "embedded.txt", mimeType: "text/plain", buffer: Buffer.from("hello\n", "utf8") }]);
+    await app.locator(".np-tab", { hasText: "embedded.txt" }).waitFor();
+
+    await editor.press("Control+End");
+    await page.keyboard.type("x");
+    const download = page.waitForEvent("download");
+    await page.keyboard.press("Control+s");
+    const file = await download;
+    assert.equal(file.suggestedFilename(), "embedded.txt");
+    assert.equal(require("fs").readFileSync(await file.path()).toString("utf8"), "hello\nx");
+    assert.deepEqual(errors, []);
+    await context.close();
+    host.close();
+});
+
 test("large files warn, oversized files are refused", async () => {
     const { page, context } = await h.openNotepad();
     await page.evaluate(() => {

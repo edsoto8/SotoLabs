@@ -1,4 +1,4 @@
-// SotoExplorer: adding a location, keyboard browsing, address bar, command palette, Quick Open,
+// File Explorer: adding a location, keyboard browsing, address bar, command palette, Quick Open,
 // bookmarks, the read-only command surface and typing in text fields.
 //
 // NOTE: the native OS directory picker and real permission prompts are NOT exercised. The

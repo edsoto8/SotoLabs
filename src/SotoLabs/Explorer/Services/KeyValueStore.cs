@@ -70,7 +70,7 @@ public sealed class BrowserKeyValueStore(IJSRuntime js) : IKeyValueStore, IAsync
 
     public async Task<StorageEstimate?> EstimateAsync() => await (await ModuleAsync()).InvokeAsync<StorageEstimate?>("storageEstimate");
 
-    /// <summary>Deletes the whole SotoExplorer database (bookmarks, mounts, history, index).</summary>
+    /// <summary>Deletes the whole File Explorer database (bookmarks, mounts, history, index).</summary>
     public async Task DestroyDatabaseAsync() => await (await ModuleAsync()).InvokeAsync<bool>("destroy");
 
     private bool Track(bool ok)

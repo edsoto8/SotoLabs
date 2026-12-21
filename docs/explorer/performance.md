@@ -1,4 +1,4 @@
-# SotoExplorer — Performance
+# File Explorer — Performance
 
 All numbers on this page were **measured** on 2026-12-16; nothing here is an estimate. They come from
 a Release build (`dotnet publish -c Release`, .NET 10 WebAssembly without AOT) running in headless

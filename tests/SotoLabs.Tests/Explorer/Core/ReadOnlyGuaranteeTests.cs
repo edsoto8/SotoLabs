@@ -6,7 +6,7 @@ using SotoLabs.Explorer.Services;
 namespace SotoLabs.Tests.Explorer.Core;
 
 /// <summary>
-/// SotoExplorer never modifies the user's files. These tests pin that down at the API surface
+/// File Explorer never modifies the user's files. These tests pin that down at the API surface
 /// (.NET) and in the browser modules that hold the real file handles (JavaScript).
 /// </summary>
 public class ReadOnlyGuaranteeTests

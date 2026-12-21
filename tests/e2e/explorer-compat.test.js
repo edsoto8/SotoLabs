@@ -1,4 +1,4 @@
-// SotoExplorer in a browser without the File System Access directory picker: the page still
+// File Explorer in a browser without the File System Access directory picker: the page still
 // loads, explains what is missing and offers the folder snapshot (<input webkitdirectory>) fallback.
 //
 // NOTE: window.showDirectoryPicker is deleted by an init script to simulate an unsupported browser
@@ -10,7 +10,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const x = require("./explorer-helpers");
-const { teardown } = require("./helpers");
+const { setup, teardown, embeddingHost } = require("./helpers");
 
 after(teardown);
 
@@ -90,4 +90,52 @@ test("unsupported browser without the test mock at all: the explorer starts with
     await page.keyboard.press("Escape");
     assert.deepEqual(errors, []);
     await context.close();
+});
+
+// VS Code's Simple Browser (and other embedded previews) loads the page in
+// <iframe sandbox="allow-scripts allow-forms allow-same-origin allow-downloads"> inside a page of
+// another origin. Chromium refuses file pickers in such cross-origin subframes even though
+// showDirectoryPicker exists, so the app must offer the snapshot path instead of a live "Add folder"
+// that fails. The host page here is served by Playwright routing on a made-up origin; VS Code itself
+// is not run.
+test("embedded in a cross-origin frame (like VS Code's Simple Browser): explains the limit and the snapshot fallback works", async () => {
+    const { url, browser } = await setup();
+    const context = await browser.newContext({ viewport: { width: 1300, height: 820 }, acceptDownloads: true });
+    const host = await embeddingHost(url + "explorer", { width: 1280, height: 800 });
+    assert.notEqual(new URL(host.url).origin, new URL(url).origin);
+    const page = await context.newPage();
+    const errors = x.trackErrors(page);
+    await page.goto(host.url);
+    const app = page.frameLocator("iframe");
+    const welcome = app.locator(".sx-welcome");
+    await welcome.waitFor({ timeout: 60_000 });
+    const frame = page.frames().find(f => f !== page.mainFrame());
+    assert.equal(await frame.evaluate(() => typeof window.showDirectoryPicker), "function", "the API exists, but Chromium blocks it in this frame");
+
+    assert.match(await welcome.innerText(), /isn't available in an embedded browser/);
+    assert.equal(await welcome.getByRole("button", { name: /Add a folder/ }).count(), 0);
+
+    const { base, dir } = tempFolder();
+    try {
+        const [chooser] = await Promise.all([
+            page.waitForEvent("filechooser"),
+            welcome.getByRole("button", { name: /Choose a folder \(snapshot\)/ }).click(),
+        ]);
+        await chooser.setFiles(dir);
+        await app.locator(".sx-pane-active .sx-row", { hasText: "readme.txt" }).waitFor();
+
+        // Ctrl+O explains why live access is missing here.
+        await app.locator(".sx-pane-active .sx-list").focus();
+        await page.keyboard.press("Control+o");
+        const info = app.locator(".sx-dialog", { hasText: "Live folder access isn't available" });
+        await info.waitFor();
+        assert.match(await info.innerText(), /embedded browser/);
+        await page.keyboard.press("Escape");
+        await info.waitFor({ state: "detached" });
+    } finally {
+        fs.rmSync(base, { recursive: true, force: true });
+    }
+    assert.deepEqual(errors.filter(e => !/favicon/.test(e)), []);
+    await context.close();
+    host.close();
 });

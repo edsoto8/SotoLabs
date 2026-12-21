@@ -1,6 +1,6 @@
-# SotoExplorer — Security and privacy
+# File Explorer — Security and privacy
 
-SotoExplorer is designed so that it **cannot** damage your files and **does not** send anything about
+File Explorer is designed so that it **cannot** damage your files and **does not** send anything about
 them anywhere. This page says how, and what is stored in your browser.
 
 ## Read-only by construction
@@ -18,7 +18,7 @@ file, and it never requests read-write access.
 | UI | No command, menu item or button offers to delete, rename, create, move or edit a user file. ("Remove" applies only to bookmarks, tabs and mounted locations in the app.) | bUnit sweep of the command registry and components; E2E palette search. |
 | Runtime | Every E2E workflow ends by asserting that the mocked file system recorded **no write attempt**. | Playwright suite. |
 
-The browser-level read permission is the strongest guarantee: even a bug in SotoExplorer could not
+The browser-level read permission is the strongest guarantee: even a bug in File Explorer could not
 write through a handle the browser granted for reading only.
 
 **Downloads and Notepad** use copies. `Ctrl+S` streams the file's bytes into a browser download;
@@ -28,7 +28,7 @@ write through a handle the browser granted for reading only.
 
 - All listing, indexing, searching and previewing happens in the browser tab, in WebAssembly and
   JavaScript. There is no server component.
-- File names, folder listings, indexes and file contents are **never uploaded**. SotoExplorer makes
+- File names, folder listings, indexes and file contents are **never uploaded**. File Explorer makes
   no network requests of its own after the app has loaded (the app's own static files come from the
   site it is hosted on).
 - No analytics, telemetry, ads, fonts or other third-party scripts are loaded on the page.
@@ -53,8 +53,8 @@ write through a handle the browser granted for reading only.
 
 ## Paths cannot escape a location
 
-The browser gives SotoExplorer a handle to the folder you picked and nothing above it. On top of
-that, every path inside SotoExplorer is `(location id, relative path)`; `EntryPath.Normalize` rejects
+The browser gives File Explorer a handle to the folder you picked and nothing above it. On top of
+that, every path inside File Explorer is `(location id, relative path)`; `EntryPath.Normalize` rejects
 `..`, absolute paths, backslashes and NUL characters, and `fs.js` re-validates each segment before
 resolving it from the location's handle. Typed addresses that don't resolve inside a mounted location
 are rejected. Absolute paths on your computer are never known to the app.
@@ -73,7 +73,7 @@ Clear any of it in **Settings → Privacy and data** (indexes, bookmarks, histor
 Removing a location offers to remove its index and history (default on) and its bookmarks (default
 off). Clearing site data in the browser removes everything.
 
-If browser storage is unavailable (private windows in some browsers, quota exceeded), SotoExplorer
+If browser storage is unavailable (private windows in some browsers, quota exceeded), File Explorer
 keeps working for the session, shows a warning, and does not pretend that settings were saved.
 
 ## Permission revocation

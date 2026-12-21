@@ -1,4 +1,4 @@
-// Keyboard and UI plumbing for SotoExplorer.
+// Keyboard and UI plumbing for File Explorer.
 //
 // .NET owns the command list and the binding table; this module only matches key events against
 // that table synchronously (so it can call preventDefault before the browser acts) and then asks

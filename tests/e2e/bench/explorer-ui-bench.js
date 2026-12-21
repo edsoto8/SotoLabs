@@ -1,4 +1,4 @@
-// UI timings for SotoExplorer. Run after publishing (scripts/e2e.sh or the publish step in it):
+// UI timings for File Explorer. Run after publishing (scripts/e2e.sh or the publish step in it):
 //   node tests/e2e/bench/explorer-ui-bench.js
 // UI timings in headless Chromium with the OPFS-backed picker mock (not the OS file system).
 const { chromium } = require("playwright");

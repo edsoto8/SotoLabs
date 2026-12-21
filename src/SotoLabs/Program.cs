@@ -27,7 +27,7 @@ builder.Services.AddScoped<FileService>();
 builder.Services.AddScoped<SessionService>();
 builder.Services.AddScoped<SettingsService>();
 
-// SotoExplorer: read-only file explorer. Everything is per app instance (scoped); file handles
+// File Explorer: read-only file explorer. Everything is per app instance (scoped); file handles
 // stay in JavaScript and C# refers to them by mounted-location id + relative path.
 builder.Services.AddScoped<BrowserFileSystemService>();
 builder.Services.AddScoped<IReadOnlyFileSystem>(sp => sp.GetRequiredService<BrowserFileSystemService>());

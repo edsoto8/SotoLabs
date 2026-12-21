@@ -1,6 +1,6 @@
-# SotoExplorer — Keyboard shortcuts
+# File Explorer — Keyboard shortcuts
 
-Every action in SotoExplorer is a command. Each command can be run from the command palette
+Every action in File Explorer is a command. Each command can be run from the command palette
 (`Ctrl+K`, `⌘K` on macOS), and most have a default shortcut. All shortcuts can be changed in
 **Settings → Keyboard shortcuts**, which shows conflicts and warns about keys the browser keeps for
 itself. The same table, with a search box, is in the app under **Help** (`?` or `F1`).
@@ -20,7 +20,7 @@ emulating a Mac platform), so they match the defaults that ship.
 - **Focus regions.** `F6` / `Shift+F6` cycle toolbar → sidebar → file list(s) → preview. `Tab` switches
   between panes in dual-pane mode.
 - **Browser-reserved keys.** Browsers keep `Ctrl+T`, `Ctrl+W`, `Ctrl+N`, `Ctrl+Tab` (`⌘T`, `⌘W`, `⌘N`,
-  `⌘Q` on macOS). SotoExplorer lists them but also binds `Alt` alternatives (`Alt+T`, `Alt+W`,
+  `⌘Q` on macOS). File Explorer lists them but also binds `Alt` alternatives (`Alt+T`, `Alt+W`,
   `Alt+PageDown`…). In full screen (`F11`) it asks for keyboard lock where supported, so the
   `Ctrl` versions can reach it.
 - **Vim mode** (off by default; Settings → Navigation or the palette command "Toggle Vim keys") adds
@@ -95,7 +95,7 @@ emulating a Mac platform), so they match the defaults that ship.
 | Search syntax reference | Anywhere | — | — |  |
 | Keyboard shortcuts and help | Anywhere | `?` `F1` `Ctrl+/` | `?` `F1` `⌘/` |  |
 | Browser compatibility status | Anywhere | — | — |  |
-| About SotoExplorer (read-only) | Anywhere | — | — |  |
+| About File Explorer (read-only) | Anywhere | — | — |  |
 
 ### View
 

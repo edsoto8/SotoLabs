@@ -1,4 +1,4 @@
-// Test-only fixture support for SotoExplorer. It builds synthetic folder trees in the
+// Test-only fixture support for File Explorer. It builds synthetic folder trees in the
 // Origin Private File System (OPFS) and makes window.showDirectoryPicker return them, so the app
 // runs against real FileSystemDirectoryHandle objects (enumeration, getFile, structured clone
 // into IndexedDB) without a native picker. It never touches the real disk; fixtures are generated
@@ -6,7 +6,7 @@
 //
 // It also records any write-capable call made after setup (createWritable, removeEntry, move,
 // getFileHandle/getDirectoryHandle with create:true) in window.__explorer.writes so tests can
-// assert SotoExplorer stays read-only, and can simulate permission revocation.
+// assert File Explorer stays read-only, and can simulate permission revocation.
 (() => {
     const state = (window.__explorer = {
         queue: [],          // names of fixture folders the next picker calls return
