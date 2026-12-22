@@ -19,7 +19,7 @@ A simple [Blazor WebAssembly](https://learn.microsoft.com/aspnet/core/blazor/) a
   Nothing is uploaded and files are never modified. See [docs/explorer](docs/explorer/README.md).
 - **Rocket Hop** (`/rocket-hop`) – one-button arcade game: fire the thrusters (tap, click or Space) to steer a rocket through gaps in the barriers. Your best score is saved in the browser.
 - **Projects** (`/projects`) – a private, local-first project board: workspaces, boards, lists and cards
-  with drag and drop, checklists, attachments, labels, due dates, filters, search, table / calendar /
+  with drag and drop, subtasks, checklists, attachments, labels, due dates, filters, search, table / calendar /
   timeline / dashboard views, templates, automation rules, recurring cards, undo/redo, import/export and
   backups. All data stays in the browser (IndexedDB). See [docs/projects](docs/projects/README.md).
 - **CSV Explorer** (`/csv-explorer`) – explore, filter, profile, pivot, chart, query with SQL and transform CSV data, entirely in the browser (nothing is uploaded). It is a separate TypeScript app in [`src/CsvExplorer`](src/CsvExplorer/README.md), embedded in the page.

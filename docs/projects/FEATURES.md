@@ -37,6 +37,11 @@ tests (`tests/SotoLabs.Projects.Components.Tests`), **E** = Playwright end-to-en
 - ✅ Labels (board-level, 10 colors, create from the card), priority None–Critical [U LabelTests, PriorityTests]
 - ✅ Start date, due date and optional due time; overdue, due-soon and complete states [U DueDateTests]
 - ✅ Mark complete [U CardTests]
+- ✅ Subtasks: the work items of a card (card = ticket). Status (to do, in progress, done), Markdown notes,
+  due date, drag or arrow reorder, add several at once (list markers and `[x]` boxes understood), convert a
+  comment to subtasks, convert a subtask to a card; progress badge on the card, table column, "has open
+  subtasks" filter, search, CSV columns, copy/template/recurrence/import support [U SubtaskTests, C CardDialogTests,
+  C CardTileTests, E subtasks]
 - ✅ Checklists: several per card, reorder items, hide completed, item due dates, copy items from another
   checklist, convert an item to a card [U ChecklistTests]
 - ✅ Attachments: files (allow-list of types, size limit), image thumbnails, image and text preview,

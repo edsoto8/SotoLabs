@@ -127,6 +127,11 @@ public static class RecurrenceService
                     item.IsComplete = false;
                     item.CompletedAt = null;
                 }
+                foreach (var subtask in copy.Subtasks)
+                {
+                    subtask.Status = SubtaskStatus.ToDo;
+                    subtask.CompletedAt = null;
+                }
                 scope.Log(copy.BoardId, copy.Id, ActivityAction.RecurringCardCreated, copy.Title, null, occurrence.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
                 created.Add(copy);
             }

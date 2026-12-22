@@ -187,7 +187,7 @@
 
     private async Task DeleteCard(TaskCard card)
     {
-        if (!await Ui.ConfirmAsync("Delete card permanently?", $"“{card.Title}” and its checklists, comments and attachments will be deleted. You can undo this until you reload the page.", "Delete card")) return;
+        if (!await Ui.ConfirmAsync("Delete card permanently?", $"“{card.Title}” and its subtasks, checklists, comments and attachments will be deleted. You can undo this until you reload the page.", "Delete card")) return;
         Cards.Delete(card);
         App.ToastWithUndo($"Deleted “{card.Title}”.");
     }

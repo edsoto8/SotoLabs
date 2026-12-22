@@ -277,6 +277,7 @@ public static class ImportService
             card.RecurrenceSourceId = Map(cardMap, card.RecurrenceSourceId);
             if (card.RecurrenceSourceId is null) card.OccurrenceDate = null;
             if (card.Recurrence is { } recurrence) recurrence.TargetListId = Map(listMap, recurrence.TargetListId);
+            foreach (var subtask in card.Subtasks) subtask.Id = Ids.New();
             foreach (var checklist in card.Checklists)
             {
                 checklist.Id = Ids.New();
@@ -311,6 +312,7 @@ public static class ImportService
                 foreach (var card in template.Cards)
                 {
                     card.LabelIds = card.LabelIds.Select(l => Map(labels, l)).OfType<string>().ToList();
+                    foreach (var subtask in card.Subtasks) subtask.Id = Ids.New();
                     foreach (var checklist in card.Checklists)
                     {
                         checklist.Id = Ids.New();

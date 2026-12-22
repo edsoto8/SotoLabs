@@ -96,7 +96,8 @@
                                 <tr><th scope="row">Workspaces</th><td>@preview.WorkspaceCount</td><th scope="row">Boards</th><td>@preview.BoardCount</td></tr>
                                 <tr><th scope="row">Lists</th><td>@preview.ListCount</td><th scope="row">Cards</th><td>@preview.CardCount</td></tr>
                                 <tr><th scope="row">Checklists</th><td>@preview.ChecklistCount</td><th scope="row">Labels</th><td>@preview.LabelCount</td></tr>
-                                <tr><th scope="row">Comments</th><td>@preview.CommentCount</td><th scope="row">Attachments</th><td>@preview.AttachmentCount (@importFiles embedded file@(importFiles == 1 ? "" : "s"))</td></tr>
+                                <tr><th scope="row">Subtasks</th><td>@preview.SubtaskCount</td><th scope="row">Comments</th><td>@preview.CommentCount</td></tr>
+                                <tr><th scope="row">Attachments</th><td colspan="3">@preview.AttachmentCount (@importFiles embedded file@(importFiles == 1 ? "" : "s"))</td></tr>
                             </tbody>
                         </table>
                         @if (preview.BoardNames.Count > 0)

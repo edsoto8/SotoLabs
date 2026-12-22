@@ -45,6 +45,7 @@ public sealed class CardFilter
     public int? UpdatedWithinDays { get; set; }
     public bool HasAttachments { get; set; }
     public bool IncompleteChecklist { get; set; }
+    public bool OpenSubtasks { get; set; }
     public List<FieldFilter> Fields { get; set; } = [];
 
     public bool IsActive => ActiveCount > 0;
@@ -52,7 +53,7 @@ public sealed class CardFilter
     public int ActiveCount =>
         (Keyword.Trim().Length > 0 ? 1 : 0) + LabelIds.Count + (NoLabels ? 1 : 0) + Priorities.Count + Due.Count +
         (Completion != CompletionFilter.Any ? 1 : 0) + ListIds.Count + (CreatedWithinDays is not null ? 1 : 0) +
-        (UpdatedWithinDays is not null ? 1 : 0) + (HasAttachments ? 1 : 0) + (IncompleteChecklist ? 1 : 0) + Fields.Count;
+        (UpdatedWithinDays is not null ? 1 : 0) + (HasAttachments ? 1 : 0) + (IncompleteChecklist ? 1 : 0) + (OpenSubtasks ? 1 : 0) + Fields.Count;
 
     public void Clear()
     {
@@ -68,6 +69,7 @@ public sealed class CardFilter
         UpdatedWithinDays = null;
         HasAttachments = false;
         IncompleteChecklist = false;
+        OpenSubtasks = false;
         Fields.Clear();
     }
 
@@ -98,6 +100,7 @@ public sealed class CardFilter
         if (UpdatedWithinDays is { } updated && card.UpdatedAt < now.AddDays(-updated)) return false;
         if (HasAttachments && card.Attachments.Count == 0) return false;
         if (IncompleteChecklist && !card.HasIncompleteChecklist) return false;
+        if (OpenSubtasks && !card.HasOpenSubtasks) return false;
 
         foreach (var field in Fields)
         {

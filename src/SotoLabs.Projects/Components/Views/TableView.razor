@@ -55,6 +55,7 @@
                     {
                         var dueState = DueDates.State(card, Now, Board.Settings.DueSoonDays);
                         var (done, total) = card.ChecklistProgress();
+                        var (subtasksDone, subtasksTotal) = card.SubtaskProgress();
                         <tr @key="card.Id" class="@(card.IsComplete ? "pm-tv-complete" : null)">
                             <td class="pm-tv-num">
                                 <button type="button" class="pm-btn pm-btn-subtle pm-btn-sm" @onclick="() => OpenCard(card)"
@@ -126,6 +127,19 @@
                             <td class="pm-tv-center">
                                 <input type="checkbox" class="pm-tv-check" checked="@card.IsComplete" @onchange="e => CompleteChanged(card, e)"
                                        aria-label="@($"Card #{card.Number} complete")" />
+                            </td>
+                            <td>
+                                @if (subtasksTotal > 0)
+                                {
+                                    <span class="pm-tv-progress" title="@($"{subtasksDone} of {subtasksTotal} subtasks done")">
+                                        <span class="pm-tv-progress-bar" aria-hidden="true"><span style="@ProgressStyle(subtasksDone, subtasksTotal)"></span></span>
+                                        <span>@subtasksDone/@subtasksTotal</span>
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="pm-muted" aria-hidden="true">—</span><span class="pm-sr-only">No subtasks</span>
+                                }
                             </td>
                             <td>
                                 @if (total > 0)
@@ -284,6 +298,7 @@
             new("start", "Start"),
             new("due", "Due"),
             new("complete", "Done"),
+            new("subtasks", "Subtasks"),
             new("checklist", "Checklist"),
         ];
         foreach (var field in Board.CustomFields) columns.Add(new("f:" + field.Id, field.Name.Length > 0 ? field.Name : "Field", field));
@@ -314,6 +329,7 @@
             "start" => c => c.StartDate,
             "due" => c => DueDates.DueMoment(c),
             "complete" => c => c.IsComplete,
+            "subtasks" => c => SubtaskRatio(c),
             "checklist" => c => ChecklistRatio(c),
             "updated" => c => c.UpdatedAt,
             _ => _ => null,
@@ -324,6 +340,12 @@
     {
         var names = card.LabelIds.Select(id => Board.FindLabel(id)).OfType<Label>().Select(l => l.Name.Length > 0 ? l.Name : l.Color).ToList();
         return names.Count == 0 ? null : string.Join(", ", names);
+    }
+
+    private static IComparable? SubtaskRatio(TaskCard card)
+    {
+        var (done, total) = card.SubtaskProgress();
+        return total == 0 ? null : (double)done / total;
     }
 
     private static IComparable? ChecklistRatio(TaskCard card)

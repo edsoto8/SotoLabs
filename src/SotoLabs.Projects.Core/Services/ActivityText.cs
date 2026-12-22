@@ -34,6 +34,9 @@ public static class ActivityText
         ActivityAction.AutomationApplied => $"Rule applied to “{e.Entity}”: {e.NewValue}",
         ActivityAction.RecurringCardCreated => $"Created recurring card “{e.Entity}” for {e.NewValue}",
         ActivityAction.CustomFieldChanged => $"Set {e.Entity}: {Or(e.OldValue, "empty")} → {Or(e.NewValue, "empty")}",
+        ActivityAction.SubtaskAdded => $"Added subtask “{e.NewValue}” to “{e.Entity}”",
+        ActivityAction.SubtaskStatusChanged => $"Subtask “{e.Entity}”: {e.OldValue} → {e.NewValue}",
+        ActivityAction.SubtaskRemoved => $"Removed subtask “{e.OldValue}” from “{e.Entity}”",
         _ => $"{e.Action} {e.Entity}",
     };
 

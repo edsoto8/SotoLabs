@@ -1,6 +1,7 @@
 @* One card on the board. Renders only when its own data (or the board, or the minute) changes. *@
 @{
     var (done, total) = Card.ChecklistProgress();
+    var (subtasksDone, subtasksTotal) = Card.SubtaskProgress();
     var dueState = DueDates.State(Card, Now, Board.Settings.DueSoonDays);
     var today = DateOnly.FromDateTime(Now.DateTime);
 }
@@ -25,7 +26,7 @@
                     aria-label="@(Card.IsComplete ? "Mark incomplete" : "Mark complete")" title="@(Card.IsComplete ? "Mark incomplete" : "Mark complete")">@(Card.IsComplete ? "✓" : "")</button>
             <span class="pm-card-title-text">@Card.Title</span>
         </div>
-        @if (HasBadges(done, total, dueState))
+        @if (HasBadges(total, subtasksTotal))
         {
             <div class="pm-badges">
                 <PriorityBadge Priority="Card.Priority" />
@@ -55,6 +56,10 @@
                 @if (Card.Attachments.Count > 0)
                 {
                     <span class="pm-badge" title="@Card.Attachments.Count attachments"><Icon Name="paperclip" Size="14" /> @Card.Attachments.Count</span>
+                }
+                @if (subtasksTotal > 0)
+                {
+                    <span class="pm-badge @(subtasksDone == subtasksTotal ? "pm-badge-done" : "")" title="Subtasks: @subtasksDone of @subtasksTotal done"><Icon Name="subtask" Size="14" /> @subtasksDone/@subtasksTotal<span class="pm-sr-only"> subtasks done</span></span>
                 }
                 @if (total > 0)
                 {
@@ -107,9 +112,9 @@
         return true;
     }
 
-    private bool HasBadges(int done, int total, DueState due) =>
+    private bool HasBadges(int checklistTotal, int subtaskTotal) =>
         Card.Priority != Priority.None || Card.DueDate is not null || Card.StartDate is not null || Card.IsComplete || Card.Description.Length > 0
-        || Card.Comments.Count > 0 || Card.Attachments.Count > 0 || total > 0 || Card.Recurrence is { Enabled: true };
+        || Card.Comments.Count > 0 || Card.Attachments.Count > 0 || checklistTotal > 0 || subtaskTotal > 0 || Card.Recurrence is { Enabled: true };
 
     private string AriaLabel(DueState due)
     {

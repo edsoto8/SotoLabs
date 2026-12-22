@@ -3,7 +3,7 @@
 <Modal Title="Search" OnClose="Close" Class="pm-search-modal" FocusSelector="#pm-search-input">
     <HeaderContent>
         <h2 class="pm-sr-only">Search</h2>
-        <input data-escape-local id="pm-search-input" class="pm-input pm-search-input" placeholder="Search boards, cards, checklists, comments…" autocomplete="off"
+        <input data-escape-local id="pm-search-input" class="pm-input pm-search-input" placeholder="Search boards, cards, subtasks, checklists, comments…" autocomplete="off"
                value="@query" @oninput="OnInput" @onkeydown="OnKey" @onkeydown:stopPropagation aria-label="Search" aria-controls="pm-search-results" role="combobox" aria-expanded="true" />
     </HeaderContent>
     <ChildContent>

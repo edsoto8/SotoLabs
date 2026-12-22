@@ -19,6 +19,7 @@ public sealed record ImportCounts(
     int Boards,
     int Lists,
     int Cards,
+    int Subtasks,
     int Checklists,
     int ChecklistItems,
     int Comments,
@@ -32,6 +33,7 @@ public sealed record ImportCounts(
         data.Boards.Count,
         data.Lists.Count,
         data.Cards.Count,
+        data.Cards.Sum(c => c.Subtasks.Count),
         data.Cards.Sum(c => c.Checklists.Count),
         data.Cards.Sum(c => c.Checklists.Sum(l => l.Items.Count)),
         data.Cards.Sum(c => c.Comments.Count),
@@ -54,7 +56,7 @@ public sealed class ImportPreview
     /// <summary>The file's schema version before migration (0 when unknown).</summary>
     public int SchemaVersion { get; internal set; }
     public DateTimeOffset? ExportedAt { get; internal set; }
-    public ImportCounts Counts { get; internal set; } = new(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+    public ImportCounts Counts { get; internal set; } = new(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
     public IReadOnlyList<string> BoardNames { get; internal set; } = [];
     /// <summary>Problems that prevent importing.</summary>
     public List<string> Errors { get; } = [];
@@ -78,6 +80,7 @@ public sealed class ImportPreview
     public int BoardCount => Counts.Boards;
     public int ListCount => Counts.Lists;
     public int CardCount => Counts.Cards;
+    public int SubtaskCount => Counts.Subtasks;
     public int ChecklistCount => Counts.Checklists;
     public int CommentCount => Counts.Comments;
     public int AttachmentCount => Counts.Attachments;
@@ -90,7 +93,7 @@ public sealed class ImportResult
     public IReadOnlyList<string> WorkspaceIds { get; init; } = [];
     public IReadOnlyList<string> BoardIds { get; init; } = [];
     public IReadOnlyList<string> TemplateIds { get; init; } = [];
-    public ImportCounts Counts { get; init; } = new(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+    public ImportCounts Counts { get; init; } = new(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
     /// <summary>
     /// File ids referenced by the imported data, old id → id now used. Files keep their ids, so the map
     /// is the identity; the JavaScript layer restores (or checks for) the blob of each key.

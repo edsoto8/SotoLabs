@@ -6,6 +6,7 @@ optional due time is `TimeOnly`, so a due date means the same day in every time 
 
 ```
 Workspace 1─* Board 1─* BoardList 1─* TaskCard
+                │                       ├─ Subtasks
                 │                       ├─ Checklists ─* ChecklistItem
                 ├─ Labels               ├─ Attachments (file → files store, or link)
                 ├─ CustomFields         ├─ Comments
@@ -18,7 +19,7 @@ BoardTemplate (built-in or custom)
 ## Entities
 
 Workspaces, boards, lists, cards and templates are top-level records, each in its own IndexedDB object
-store. Checklists, labels, attachments, comments, custom fields and rules are nested inside their owner.
+store. Subtasks, checklists, labels, attachments, comments, custom fields and rules are nested inside their owner.
 That keeps every write a single record and makes each undo step small.
 
 ### Workspace
@@ -44,9 +45,11 @@ IsArchived, ArchivedAt, NextCardNumber, Labels[], CustomFields[], Rules[], Setti
 ### TaskCard
 `Id, BoardId, ListId, Number (#n per board), Title, Description (Markdown source), LabelIds[], Priority
 (None, Low, Medium, High, Critical), StartDate?, DueDate?, DueTime?, IsComplete, CompletedAt?,
-Checklists[], Attachments[], Comments[], CustomFieldValues{}, CoverColor?, Position, IsArchived,
+Subtasks[], Checklists[], Attachments[], Comments[], CustomFieldValues{}, CoverColor?, Position, IsArchived,
 ArchivedAt, Recurrence?, RecurrenceSourceId?, OccurrenceDate?, AutomationMarks[], CreatedAt, UpdatedAt`
 
+- `Subtask`: `Id, Title, Status` (ToDo, InProgress, Done), `Notes` (Markdown source), `DueDate?, CreatedAt,
+  CompletedAt?`. Added without a schema change: older files simply have no `subtasks`.
 - `Checklist`: `Id, Title, HideCompleted, Items[]`.
 - `ChecklistItem`: `Id, Text, IsComplete, DueDate?, CompletedAt?`.
 - `Attachment`: `Id, Kind` (File or Link), `Name, Url?, FileId?, Size, ContentType, AddedAt`. File bytes
@@ -66,7 +69,7 @@ indexed by `BoardId`. It is deleted with its board. `ActivityText.Describe` turn
 
 ### BoardTemplate
 `Id, Name, Description, IsBuiltIn, BackgroundColor, Lists[] (names), Labels[], CustomFields[], Rules[],
-Cards[]` (each `TemplateCard` has `ListIndex, Title, Description, LabelIds, Priority, Checklists`).
+Cards[]` (each `TemplateCard` has `ListIndex, Title, Description, LabelIds, Priority, Subtasks, Checklists`; template subtasks keep only title and notes).
 The six built-in templates are defined in code (`Defaults.cs`) and are never stored. Custom templates are
 stored in the `templates` store.
 
