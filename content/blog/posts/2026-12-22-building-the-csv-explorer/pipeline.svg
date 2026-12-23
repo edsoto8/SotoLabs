@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="250" viewBox="0 0 760 250" font-family="Helvetica, Arial, sans-serif" font-size="14">
+  <title>How data moves through the CSV Explorer</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0L10 5L0 10z" fill="#4f46e5"/>
+    </marker>
+  </defs>
+  <rect width="760" height="250" fill="#fff"/>
+
+  <!-- Main pipeline -->
+  <g fill="#eef0fb" stroke="#4f46e5" stroke-width="1.5">
+    <rect x="10" y="20" width="160" height="78" rx="8"/>
+    <rect x="200" y="20" width="160" height="78" rx="8"/>
+    <rect x="390" y="20" width="160" height="78" rx="8"/>
+    <rect x="580" y="20" width="170" height="78" rx="8"/>
+  </g>
+  <g fill="#3b3a8f" text-anchor="middle">
+    <text x="90" y="52" font-weight="bold">Paste, file or drop</text>
+    <text x="90" y="74" font-size="12">bytes stay in the tab</text>
+
+    <text x="280" y="46" font-weight="bold">Parse worker</text>
+    <text x="280" y="66" font-size="12">decode, tokenise,</text>
+    <text x="280" y="82" font-size="12">detect column types</text>
+
+    <text x="470" y="46" font-weight="bold">Columnar dataset</text>
+    <text x="470" y="66" font-size="12">text + typed arrays</text>
+    <text x="470" y="82" font-size="12">per column</text>
+
+    <text x="665" y="46" font-weight="bold">Filter and sort</text>
+    <text x="665" y="66" font-size="12">a list of row numbers</text>
+    <text x="665" y="82" font-size="12">(Uint32Array)</text>
+  </g>
+  <g stroke="#4f46e5" stroke-width="2" marker-end="url(#arrow)">
+    <line x1="170" y1="59" x2="198" y2="59"/>
+    <line x1="360" y1="59" x2="388" y2="59"/>
+    <line x1="550" y1="59" x2="578" y2="59"/>
+  </g>
+  <text x="374" y="114" text-anchor="middle" font-size="11" fill="#555">buffers transferred, not copied</text>
+
+  <!-- Consumers -->
+  <g fill="#f5f5f7" stroke="#8b8aa8" stroke-width="1.5">
+    <rect x="580" y="160" width="170" height="70" rx="8"/>
+    <rect x="390" y="160" width="160" height="70" rx="8"/>
+    <rect x="200" y="160" width="160" height="70" rx="8"/>
+  </g>
+  <g fill="#333" text-anchor="middle">
+    <text x="665" y="190" font-weight="bold">Virtual grid</text>
+    <text x="665" y="210" font-size="12">draws visible cells only</text>
+
+    <text x="470" y="190" font-weight="bold">Charts</text>
+    <text x="470" y="210" font-size="12">loaded on first use</text>
+
+    <text x="280" y="186" font-weight="bold">SQL worker</text>
+    <text x="280" y="204" font-size="12">SQLite (WebAssembly),</text>
+    <text x="280" y="219" font-size="12">loaded on first query</text>
+  </g>
+  <g stroke="#8b8aa8" stroke-width="2" marker-end="url(#arrow)">
+    <line x1="665" y1="98" x2="665" y2="158"/>
+    <path d="M610 98 L610 140 L470 140 L470 158" fill="none"/>
+    <path d="M510 98 L510 128 L280 128 L280 158" fill="none"/>
+  </g>
+</svg>
